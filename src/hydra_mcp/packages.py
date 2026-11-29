@@ -6,7 +6,7 @@ from pathlib import Path
 
 from hydra_mcp.core import AGENT, IngestError
 from hydra.machine import packages as P
-from hydra.archive import history
+from hydra.archive.history import store as history
 from hydra.wiki.look import bazaar
 
 NEXT = "confirm with the person, then call again with confirm=true"

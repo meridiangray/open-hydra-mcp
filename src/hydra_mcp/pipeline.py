@@ -62,7 +62,8 @@ def universe_build(root: Path) -> dict:
 
 
 def _built_pages(root: Path) -> list[dict]:
-    return layer.read_parsed(root, "pages.jsonl", missing=[])
+    """The pages of the last build, current (`entities.catalog`): read only."""
+    return list(entities.catalog(root).pages.values())
 
 
 def publish(root: Path, hs: list[str] | None = None, collections: list[str] | None = None,
@@ -71,7 +72,7 @@ def publish(root: Path, hs: list[str] | None = None, collections: list[str] | No
     H whose records all come from `collections` (an entity drawing on any other collection is
     left for its owner to decide)."""
     _universe(root)
-    built = {r["body"]: r for r in layer.read_parsed(root, "canon.jsonl", missing=[])}
+    built = entities.catalog(root).canon            # the pages current first: `collections` reads them
     if not built:
         raise IngestError("no universe build yet: universe_build first")
     if not hs and not collections:
@@ -111,11 +112,8 @@ _WIKI: dict = {}
 
 
 def _wiki(root: Path):
-    """The wiki of the last universe build, loaded once per build."""
-    if not ubuild.pages_current(root):
-        ubuild.build(root)
-    f = root / layout.UNIVERSE_PARSED / "pages.jsonl"
-    key = (str(root), f.stat().st_mtime_ns)
+    """The wiki of the last universe build (current: `entities.catalog`), loaded once per build."""
+    key = (str(root), entities.catalog(root).build_id)
     if key not in _WIKI:
         from hydra.wiki import site  # lazy: startup
         _WIKI.clear()
@@ -188,8 +186,8 @@ def read_page(root: Path, entity: str) -> dict:
     if body not in w.pages:
         raise IngestError(f"'{entity}' has no page in the wiki's last build: universe_build, then call again")
     p = w.pages[body]
-    from hydra.wiki import site  # lazy: startup
-    page = w.render_page(site.Links(static=False), body)
+    from hydra.wiki.links import Links  # lazy: startup
+    page = w.render_page(Links(static=False), body)
     box = re.search(r"<table class=infobox>(.*?)</table>", page, re.S)
     rows = [{"label": _text(th), "value": _text(td)}
             for th, td in re.findall(r"<tr><th>(.*?)</th><td>(.*?)</td></tr>", box.group(1) if box else "", re.S)]
@@ -209,10 +207,8 @@ def read_page(root: Path, entity: str) -> dict:
               "source": [d["title"] for d in c.get("docs") or []] + list(c.get("urls") or []),
               **({"quote": c["quote"]} if c.get("quote") else {})} for c in p["citations"]]
     geo_info = None
-    if (root / layout.GEO_PARSED / "located.jsonl").is_file():
-        gm = gquery.load(root)
-        if body in gm.rows:
-            geo_info = gquery.locate(root, body)
+    if body in gquery.load_kept(root).rows:
+        geo_info = gquery.locate(root, body)
     return {"title": p["title"], "h": p["h"], "schema": p["schema"], "scope": p.get("scope") or {"in": True},
             "infobox": rows, "lead": lead, "sections": sections, "footnotes": notes,
             **({"geo": geo_info} if geo_info else {})}

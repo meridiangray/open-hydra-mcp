@@ -1,5 +1,5 @@
 """tools/shape.py — the `shape` tool set: how the archive reads as a wiki: labels and tags, positions and badges,
-the placement tree, collections and their views, symbology, articles, sitings, publishing Hs and serving the wiki."""
+the placement tree, collections and their views, symbology, articles, geo links, publishing Hs and serving the wiki."""
 from __future__ import annotations
 
 from hydra.universe import build as ubuild, layer
@@ -55,8 +55,7 @@ def symbology(archive: str | None = None) -> dict:
 def set_symbology(kind: str, key: str, value: str = "", confirm: bool = False, archive: str | None = None) -> dict:
     """Change one thing the wiki draws with: `kind` is `type-icon` (an entry type, `key` its
     schema), `badge-icon` (a badge rule's key), `position-icon` (a position's name; writes a
-    hints.yaml rule), `link-colour` (a link type, `value` #rrggbb) or `link-mark` (a link type: what
-    the Timeline draws when it has a start and no end, `value` start, fades or runs). `value` is an icon token
+    hints.yaml rule). `value` is an icon token
     from `symbology`, or "" to put the default back. Without `confirm` it shows the current
     choice and the new one; call again with confirm=true once the person agrees. A wiki.yaml
     with comments is never rewritten: edit it by hand then."""

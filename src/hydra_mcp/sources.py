@@ -18,15 +18,14 @@ from __future__ import annotations
 
 import json
 import re
-import urllib.parse
 from pathlib import Path
 
 from hydra.sources import citations as hcite, catalog as hsources
 from hydra.archive import layout, resources
-from hydra.api.sources import (MAX_BYTES, MENU, PART, UA, _FILE_INFO, _FOLD, _MENU_WORDS, _Text,  # noqa: F401
-                               _file_info, _get, _html_text, _kept, _norm, _part, _slug, _wiki_clean, _wiki_text,
-                               assess, fetch, page, page_labels_of, page_ranges_of, page_title, pages_of_quote,
-                               text_of, verbatim)
+from hydra.api.sources import (MAX_BYTES, MENU, PART, UA, _FILE_INFO, _FOLD, _MENU_WORDS,  # noqa: F401
+                               _file_info, _get, _html_text, _kept, fold, _part, _slug, _wiki_clean, _wiki_raw,
+                               _wiki_text, assess, fetch, page, page_labels_of, page_ranges_of, page_title,
+                               pages_of_quote, text_of, verbatim)
 
 from hydra_mcp import core, agent, workflows
 from hydra_mcp.core import IngestError
@@ -169,7 +168,7 @@ def read(root: Path, source: str, offset: int = 0, find: list[str] | None = None
         raise IngestError(f"no kept source '{source}' with text (fetch_source keeps one; `sources` in get_records)")
     if not find:
         ranges = page_ranges_of(root, source)
-        return {"source_id": source, **_part(text, offset), **({"page_ranges": ranges} if ranges else {})}
+        return {"source_id": source, **_part(text, offset, core.READ_LIMIT), **({"page_ranges": ranges} if ranges else {})}
     words = [w.lower() for w in find if w.strip()]
     sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“(])|\n+", text)
     hits = [s.strip() for s in sentences if any(w in s.lower() for w in words)]
@@ -181,22 +180,6 @@ def read(root: Path, source: str, offset: int = 0, find: list[str] | None = None
 _REF = re.compile(r"<ref(?P<attrs>[^>]*?)(?:/>|>(?P<body>.*?)</ref>)", re.S | re.I)
 _NAME = re.compile(r"""name\s*=\s*["']?([^"'/>]+?)["']?\s*(?:/|$)""", re.I)
 _FIELD = re.compile(r"\|\s*([\w-]+)\s*=\s*([^|}]*)")
-
-
-def _wiki_raw(url: str) -> tuple[str, str]:
-    u = urllib.parse.urlsplit(url.strip())
-    if not (u.netloc.endswith("wikipedia.org") and u.path.startswith("/wiki/")):
-        raise IngestError(f"{url} is not a Wikipedia article")
-    title = urllib.parse.unquote(u.path[len("/wiki/"):]).replace("_", " ")
-    raw = ""
-    for _ in range(4):
-        data, _ = _get(f"{u.scheme}://{u.netloc}/w/index.php?" + urllib.parse.urlencode({"title": title, "action": "raw"}))
-        raw = data.decode("utf-8", "replace")
-        m = re.match(r"\s*#REDIRECT\s*\[\[([^\]|#]+)", raw, re.I)
-        if not m:
-            break
-        title = m.group(1).strip()
-    return raw, f"{u.scheme}://{u.netloc}/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
 
 
 def _ref_source(body: str) -> dict:
@@ -226,7 +209,7 @@ def footnotes(url: str, quote: str) -> dict:
         marks.append((len(acc), body))
         pos = m.end()
     acc += _wiki_clean(raw[pos:])
-    words = _norm(quote).split()
+    words = fold(quote).split()
     tail = words[-12:] if len(words) > 12 else words
     hit = re.search(r"\s+".join(re.escape(w) for w in tail), acc.translate(_FOLD)) if tail else None
     if not hit:

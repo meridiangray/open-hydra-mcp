@@ -46,6 +46,7 @@ def test_the_table_has_no_code_twice_and_no_schema_twice():
     assert not set(codes) & {"cap", "ref", "grp", "cyc"}              # hydra's own decision-key prefixes
     schemas = [s for v in (*mint.KINDS.values(), *mint.LINKS.values()) for s in v]
     assert len(schemas) == len(set(schemas))
+    assert not set(mint.LEGACY) & set(codes) and set(mint.LEGACY.values()) <= set(codes)   # a renamed code is never minted again
 
 
 def test_every_schema_hydra_ships_has_a_code_or_is_a_page_or_abstract():

@@ -1,0 +1,99 @@
+name: places
+title: Put entries on the map from what their sources say
+use_when: Entries have sources that say where they are (a town, a region, an address, coordinates) and the Map should show them there.
+guides: [rules, sources, views/map, geo-drawing]
+authorize: [site, save, draw_feature, move_feature, transform_geometry]
+notes: >-
+  A town, city, region or district is a shared Place found in the register on this machine (geo_resolve),
+  never coordinates you make up. A city and the region of the same name are two places: "Riyadh" is the city
+  unless the source says region or province. Points are [longitude, latitude]. A new place is a point, never
+  a box or outline. Never place an entry by its name or a person's nationality.
+blocks:
+  G:
+    title: Place the entries
+    steps:
+      - code: G1
+        text: Take the baseline
+        tool: geo_report
+        do: Call geo_report(include_entities=true).
+        done: The result gives the counts placed, known only by a country, unplaced, and place references.
+        stop: geo_resolve or site says the archive has no geo types. Propose geo_enable to the person.
+      - code: G1a
+        text: See which places each entry is missing
+        tool: geo_aspects
+        do: >-
+          geo_aspects(entity) for each entry you will place: one line per aspect the Atlas card shows (seat,
+          jurisdiction, born, residence...), each filled, derived from a country, or empty with the register's candidates.
+        done: The empty aspects you will fill are listed, each with the source you expect to state it.
+      - code: G2
+        text: Find what each source says about where
+        tool: read_source
+        do: >-
+          For each entry (start with place_reference_items: birthPlace, address, an event's location), open
+          its source: explain_entity, then read_source(source, find=[the place's name, "coord", "°N",
+          "headquartered", "based in"]). Keep the exact sentence.
+        done: A list of entry, sentence and source id in the result.
+        stop: No kept source says where an entry is. Leave it unplaced; `map.no-place` lists such entries and explains them, so a remaining no-place warning for them is expected. fetch_source a better source only if the person wants.
+      - code: G3
+        text: Resolve each named place
+        tool: geo_resolve
+        do: >-
+          geo_resolve(name=..., scope=<the country's key, e.g. iso3166:SA>, level=..., context={quote: the exact
+          sentence, source: the source's H, near: the other places that sentence or page names}): at most three
+          candidates, each with its fit. The result says `pick` (one clearly fits: keep its key) or `ask: true`
+          (none does). Use the entry's stated country as scope, never a nationality.
+        done: Each place has a register key, or is listed as unresolved with the reason.
+        stop: The result says to ask (`ask` is true), or two candidates fit and the source does not say which. Make no link and ask the person. When the register lacks the cities or admin-1 layers and a town does not resolve, mark the step blocked and ask the person to install the standard map layers. Never take coordinates from Wikidata JSON pages and never use an outside geocoder.
+      - code: G4
+        text: Site the entries
+        tool: site
+        do: >-
+          site([{entity, location, role, sources: [doc id], notes: "the exact sentence", startDate?, endDate?}]).
+          location {"register": key} for a town or region; {"point": [lon, lat], "precision": "approximate"}
+          only for coordinates the source states. role: seat (headquarters), location, residence, born, died,
+          buried, base, event. Preview; confirm when the task authorizes site or the person agrees.
+        done: The geo links are written; their count and ids are in the result.
+        stop: The preview's warnings hold `geo.outlier` (the place is the only one of its country in that source and a namesake fits the rest). Ask the person before confirming.
+      - code: G4a
+        text: Set each entry's primary place
+        tool: set_primary
+        do: >-
+          A Person is drawn on the Atlas only with a primary place. set_primary(entity, locations=[one geolink]):
+          the place they are known by, usually where they live or work, not automatically the birthplace; a
+          second primary far from the first draws a warning. Companies and places need none. Run universe_build after `site` and before set_primary, so the new geo links are in the build. Preview; confirm when the person agrees.
+        done: Each placed Person has one primary place, or is skipped with reason "not a Person".
+      - code: G4b
+        text: Draw a shape a source describes
+        tool: draw_feature
+        do: >-
+          Only for an outline, a route or a point a source describes (an airfield, an embassy, a pipeline).
+          draw_feature(geometry, archetype, entity | new); guide("geo-drawing") says which archetype. A new
+          location is a point, never a box. Preview; confirm when the task authorizes draw_feature.
+        done: Each drawn place is written, or skipped with reason "no shape described".
+        stop: The shape would come from a name or a picture, not from a stated place.
+      - code: G4c
+        text: Move or remove a place that is wrong
+        tool: move_feature
+        do: >-
+          Only when a source gives the correct position. move_feature(entity or feature, geometry) or (entity or feature, delta_m);
+          a wrong shape is delete_feature then draw again. Preview first.
+        done: Each correction is written with its source, or skipped with reason "nothing wrong".
+      - code: G4d
+        text: Fix a geometry
+        tool: transform_geometry
+        do: >-
+          For a shape that is the wrong kind (a point that should be an area, an area that should be a point, rings or
+          axes written wrongly): transform_geometry(feature, op) with op to_bbox, circle (args {"metres": n}), to_point
+          or fix. Then geo_measure(a) to check its size against what the source states. Preview; confirm when the task
+          authorizes transform_geometry or the person agrees.
+        done: Each fixed shape measures as the source says, or skipped with reason "no geometry to fix".
+        stop: Geometry given in a projection the tools refuse. Ask the person for lon/lat or a supported projection (Web Mercator, WGS 84 UTM); never guess a projection.
+      - code: G5
+        text: Map check passes
+        tool: view_check
+        do: >-
+          Call universe_build, view_check("map"), and geo_locate on two placed entries (right country, right town).
+          Then geo_report: each item of its `questions` list (one per `geo.outlier` flag) is posted to the person with
+          ask_person, exactly as given (kind place-fit, with its options and actions).
+        done: The check passes, or `reason` explains each remaining warning; every `geo.outlier` flag is asked or answered.
+        verify: geo_clean

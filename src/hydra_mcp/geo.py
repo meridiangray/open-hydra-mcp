@@ -15,7 +15,8 @@ from hydra_mcp.core import AGENT, IngestError
 import shutil
 from hydra.build import run as build
 from hydra.schema import loader as schema
-from hydra.archive import layout, resources, history, collections_io
+from hydra.archive import layout, resources, collections_io
+from hydra.archive.history import store as history
 from hydra.geo import query, aspects, bind, draw, ops, register
 from hydra.universe import build as ubuild
 from hydra_mcp import workflows
@@ -58,9 +59,9 @@ def geo_measure(root: Path, a, b=None) -> dict:
 
 
 def geo_resolve(root: Path, point=None, entity: str | None = None, name: str | None = None, scope: str | None = None,
-                level: str | None = None) -> dict:
+                level: str | None = None, context: dict | None = None) -> dict:
     _fresh(root)
-    out = _geo(bind.resolve, root, point=point, entity=entity, name=name, scope=scope, level=level)
+    out = _geo(bind.resolve, root, point=point, entity=entity, name=name, scope=scope, level=level, context=context)
     missing = [k for k, v in out.get("layers", {}).items() if not v]
     if missing:
         out["note"] = (f"not installed on this machine: {', '.join(missing)} (`hydra-ctl geo register install <layer>`, "

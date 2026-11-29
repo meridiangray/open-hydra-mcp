@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from hydra.archive import history
+from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import core, geo
 
@@ -83,5 +83,5 @@ def test_delete_feature_removes_it_and_its_geolinks(archive):
     assert done["written"] == 2 and len(history.log(archive)) == steps + 1
     assert not geo.geo_locate(archive, h(archive, "Glympton Park"))["primary"]
     ids = {r["id"] for r in json.loads((archive / "collections" / "geo.json").read_text(encoding="utf-8"))}
-    assert not any(i.startswith(("fea-", "sit-")) for i in ids)
+    assert not any(i.startswith(("fea-", "geo-", "sit-")) for i in ids)
     assert set(geo.delete_feature(archive, fb)) == {"error", "why", "do"}                  # already gone

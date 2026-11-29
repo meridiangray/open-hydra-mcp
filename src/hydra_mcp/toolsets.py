@@ -23,23 +23,23 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "guide", "workflows", "details", "tasks", "task", "task_new", "task_checkout", "task_step", "task_add",
         "task_verify", "task_release", "task_close", "contexts", "context_checkout", "create_archive",
         "describe_schema", "properties", "check", "check_records", "save", "preview", "get_records",
-        "amend_records", "find_entities", "explain_entity", "read_file", "source_profile", "source_outline",
-        "source_names", "read_source", "sources", "cite",
+        "amend_records", "ask_person", "find_entities", "explain_entity", "read_file", "source_profile", "source_outline",
+        "source_names", "read_source", "source_note", "save_source_note", "sources", "cite",
         "labelling_guidelines", "vocabularies", "keys", "collections", "collection_create", "recipe", "paths",
         "toolsets", "toolset_enable", "toolset_disable", "tool_on", "tool_off", "extra_fields", "field_assign"),
     "enrich": (
         "fetch_source", "drop_source", "swap_source", "source_report", "wikipedia_footnotes", "read_page", "probe",
-        "suggestions", "apply_suggestion", "dismiss_suggestion", "suggestions_reset", "enrichers", "enrichments",
+        "suggestions", "apply_suggestion", "links_sweep", "assemble", "run_check", "dismiss_suggestion", "suggestions_reset", "enrichers", "enrichments",
         "enrichment_delete", "enrichment_hide", "wikidata_purge", "link_image", "link_images", "stubs",
         "graduate_stub", "pin_upstream", "open_questions", "answer", "decisions", "open_ends", "neighbors", "cast"),
     "wikidata": (                                      # link entries to Wikidata as questions for the person (owner, 2026-11-21)
-        "wikidata_questions", "wikidata_answer", "wikidata_status"),
+        "wikidata_questions", "wikidata_answer", "wikidata_status", "wikidata_sweep", "wikidata_decide"),
     "checks": (                                        # read-only reviewers for a trailing check (lag-check plan, LC4)
         "check_values", "check_rules", "check_graph", "source_page_image"),
     "geo": (
         "geo_aspects", "geo_contexts", "geo_enable", "geo_locate", "geo_measure", "geo_query",
         "geo_register_status", "geo_report", "geo_resolve", "geo_summarize", "draw_feature", "move_feature",
-        "delete_feature", "transform_geometry", "edit_geolink", "edit_siting", "layer_add", "layer_list",
+        "delete_feature", "transform_geometry", "edit_geolink", "layer_add", "layer_list",
         "layer_remove", "set_primary"),
     "shape": (
         "label", "tags", "badges", "positions", "set_positions", "tree", "set_collection", "set_collection_views",

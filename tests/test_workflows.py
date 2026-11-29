@@ -1,6 +1,7 @@
 """MCP workflows, guides, tracked tasks, sources discovery, PDF page ranges, geo/cite verification, and CLI-parity tools."""
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -50,8 +51,8 @@ def test_guide_tool_and_resources(arch):
     assert topics[0] == "start"
     assert {"rules", "fields", "tools", "tasks", "views", "workflow/places", "views/map"} <= set(topics)
 
-    sec = server.guide("workflow/places", section="G")
-    assert sec["section"].startswith("G.") and "geo_resolve" in sec["content"] and "Stop if" in sec["content"]
+    sec = server.guide("workflow/places", section="E")
+    assert sec["section"].startswith("E.") and "E0" in sec["content"] and "Apollo" in server.guide("workflow/places")["content"]
 
     tools_doc = server.guide("tools")["content"]
     assert "## Every tool" in tools_doc
@@ -60,7 +61,7 @@ def test_guide_tool_and_resources(arch):
 
     assert server.guide("records")["call"] == "labelling_guidelines"
     assert "quote" in server.guide_resource("rules").lower()
-    assert "## G." in server.guide_nested_resource("workflow", "places")
+    assert "## E." in server.guide_nested_resource("workflow", "places")
 
 
 def test_sources_tool_get_records_and_pdf_page_ranges(arch, tmp_path):
@@ -236,6 +237,9 @@ def test_cite_verbatim_and_site_provenance_and_geo_report_entities(arch, tmp_pat
 
 
 def test_mcp_task_lifecycle_hooks_and_cli_parity_tools(arch, tmp_path):
+    import shutil
+    (arch / layout.WORKFLOWS_DIR).mkdir(parents=True, exist_ok=True)       # the full hand-driven places workflow, for the task machinery
+    shutil.copy(Path(__file__).parent / "fixtures" / "workflows" / "places.yaml", arch / layout.WORKFLOWS_DIR)
     assert "places" in {w["name"] for w in server.workflows(archive=str(arch))["workflows"]}
 
     note_file = tmp_path / "src.txt"

@@ -3,10 +3,12 @@ enrichers (hydra_mcp.suggestions), images, stubs, upstream pins, the review ques
 entry's neighbours in the graph."""
 from __future__ import annotations
 
+from hydra.records import entities
+from hydra.review import ids
 from hydra.sources import provenance
-from hydra.archive import layout, writelock
+from hydra.archive import writelock
 
-from hydra_mcp import agent, core, data, pipeline, sources as src_mod, suggestions as sug, workflows as wf
+from hydra_mcp import agent, core, data, pipeline, sources as src_mod, suggestions as sug, wikidataqs as wdq, workflows as wf
 from hydra_mcp.app import _run, tool
 
 
@@ -41,8 +43,22 @@ def answer(id: str, choice: str, confirm: bool = False, archive: str | None = No
     Without `confirm` it only shows what it would write; call again with
     confirm=true once the person agrees. Then the archive is rebuilt. `quote` (the words, exactly as read)
     and `source` (the document id) are kept with the answer as its evidence, and `decisions` shows them: give
-    both for an open end."""
-    return _run(lambda: agent.answer(core.open_archive(archive), id, choice, confirm, quote, source))
+    both for an open end. A question an agent asked (`ask-…`, an option's text as `choice`) is answered on the
+    same Review path the page uses; it needs `quote` and `source`, checked word for word against the kept text,
+    and keeps them in the answer's note."""
+    def go():
+        root = core.open_archive(archive)
+        if not id.startswith("ask-"):
+            if (quote or source) and id.startswith((ids.MERGE, ids.REF)):    # evidence kept with the answer is checked, as an ask- one is
+                wdq.basis(root, quote, source)
+            return agent.answer(root, id, choice, confirm, quote, source)
+        from hydra_mcp.tools.core import _op
+        args = {"id": id, "choice": choice, "text": wdq.basis(root, quote, source)[:2000]}
+        if not confirm:
+            return {"id": id, "would": {"answer": args}, "next": "call again with confirm=true once the person agrees "
+                                                                  "(or the task authorizes `answer`)"}
+        return (_op("answer_question", root, args, True, "answer") or {}).get("result") or {}
+    return _run(go)
 
 
 @tool()
@@ -95,10 +111,14 @@ def fetch_source(url: str, title: str | None = None, published: str | None = Non
     """Fetch a web page and keep its text in the archive as a source of its own, so records can cite it: `"sources": ["<source_id>"]`, with their `notes` quoting it word for word. Nothing is summarized. Returns the first part of the text; `read_source` gives the rest. Fill what the page states and leave out what it does not: `title`, `author`, `publisher`, `published`, `language`, `keywords`, and `summary` (your own short account, never a quote). A page that looks useless comes back with `quality: "thin"` and is NOT kept unless you pass `keep=true`. A page that refuses the fetch stays out: ask the person to save it and use `read_file`. A page kept by mistake: `drop_source`. More: guide("sources", "fetch_source")"""
     def go():
         root = core.open_archive(archive)
-        got = src_mod.page(url)                              # the network first, outside the write lock
+        got = src_mod.page(url, root)                        # the network first, outside the write lock
         with writelock.hold(root, wf._holder(root)):
-            return src_mod.fetch(root, url, title, published, author, publisher, summary,
-                                 language, keywords, prefetched=got, keep_thin=keep)
+            out = src_mod.fetch(root, url, title, published, author, publisher, summary,
+                                language, keywords, prefetched=got, keep_thin=keep)
+        if got.get("headings") and (out.get("kept") or out.get("already_kept")):    # the structure the kept text holds
+            out["headline"] = got.get("headline") or ""
+            out["headings"] = [{"level": h["level"], "title": h["title"], "offset": h["offset"]} for h in got["headings"]]
+        return out
     return _run(go)
 
 
@@ -122,9 +142,10 @@ def source_report(top: int = 25, archive: str | None = None) -> dict:
     def go():
         root = core.open_archive(archive)
         pipeline._universe(root)
-        if not (root / layout.UNIVERSE_PARSED / "pages.jsonl").is_file():     # never a silent zero (stability audit F6)
+        cat = entities.catalog(root)                                          # current: rebuilt when stale
+        if not cat.report.get("pages_built"):                                 # never a silent zero (stability audit F6)
             raise core.IngestError("the universe has no pages to count citations on: universe_build, then call again")
-        return provenance.report(root, top=max(1, min(top, 200)))
+        return provenance.report(cat.pages, top=max(1, min(top, 200)))
     return _run(go)
 
 
@@ -217,6 +238,62 @@ def apply_tool(entity: str, id: str, picks: dict | None = None, confirm: bool = 
     return _run(lambda: sug.apply(core.open_archive(archive), entity, id, picks, confirm))
 
 
+@tool()
+def links_sweep(collections: list[str], wikidata: bool = True, confirm: bool = False, archive: str | None = None) -> dict:
+    """Suggest links over every entity of the named collections (a run's own), not a sample: each open Merge,
+    Resolve, cast (Appoint, Affiliate, Locate) and, with `wikidata`, Match for people, companies and places. A row whose
+    evidence passes is applied (a short form its page names one candidate for, both sentences kept; one candidate
+    whose value a kept sentence states); the rest, and every Wikidata match (the exact one offered first), become
+    Review questions with one-click options. Previews unless confirm=true; then `left` says how many are unhandled.
+    The flows split it: `wikidata_sweep` is the Match part, `assemble` the rest."""
+    def go():
+        from hydra.enrich import links
+        from hydra_mcp.tools.core import _op
+        root = core.open_archive(archive)
+        ask = lambda q: (_op("ask_person", root, q, True, "links") or {}).get("result") or {}
+        return links.sweep(root, collections, wikidata=wikidata, confirm=confirm, ask=ask, task=wf.current_task(root))
+    return _run(go)
+
+
+@tool()
+def assemble(collections: list[str], confirm: bool = False, consolidate: bool = False, archive: str | None = None) -> dict:
+    """Put a run's entities (the named collections) together as one graph, code first. Merges, Resolves and casts a
+    kept passage settles across pages are applied (a short form the page names one candidate for, both sentences
+    kept); two candidates become a Review question; a merge no passage settles waits in Review. Then, read only: ties
+    whose end names no record, the groups the run's entities fall in, the ones with no tie, graph and rule findings,
+    as `said` lines. Previews unless confirm=true. `consolidate` (one record per entity, written into the collection)
+    is refused until hydra can move decisions between ids."""
+    def go():
+        from hydra.structure import assemble as asm
+        from hydra_mcp.tools.core import _op
+        root = core.open_archive(archive)
+        ask = lambda q: (_op("ask_person", root, q, True, "assemble") or {}).get("result") or {}
+        try:
+            return asm.run(root, collections, confirm=confirm, consolidate=consolidate, ask=ask, task=wf.current_task(root))
+        except asm.AssembleError as e:
+            raise core.IngestError(str(e)) from None
+    return _run(go)
+
+
+@tool()
+def run_check(collections: list[str], kind: str, confirm: bool = False, archive: str | None = None) -> dict:
+    """The Timeline (`kind` dates) or Finance (`kind` amounts) check over a run's collections, code only: each date or
+    amount its own quote does not state, dates out of order or against a birth or death, a currency that is no ISO code
+    or not the quote's, each with its records; findings a question for the person already names are not counted.
+    Also lists, never counts, dated things with no date or amounts lacking currency or date. Reads only; confirm=true
+    also keeps the collections for the task's count step (`run_left`)."""
+    def go():
+        from hydra.structure import runcheck
+        root = core.open_archive(archive)
+        try:
+            if confirm:
+                runcheck.keep(root, wf.current_task(root), kind, collections)
+            return runcheck.check(root, collections, kind)
+        except runcheck.RunCheckError as e:
+            raise core.IngestError(str(e)) from None
+    return _run(go)
+
+
 @tool(name="dismiss_suggestion")
 def dismiss_tool(entity: str, id: str, confirm: bool = False, archive: str | None = None) -> dict:
     """Record that a suggestion is not wanted (`sug-<body>.<id>: rejected` in verdicts.yaml), so it is not
@@ -236,7 +313,7 @@ def enrichments_tool(entity: str, archive: str | None = None, offset: int = 0, l
 @tool(name="enrichment_hide")
 def enrichment_hide_tool(entity: str, id: str, hidden: bool = True, confirm: bool = False,
                          archive: str | None = None) -> dict:
-    """Leave what one enrichment added off the entry's page, keeping the data (a verdict `hide-<H body>.<id>`
+    """Leave what one enrichment added off the entry's page, keeping the data (a verdict `hdn-<H body>.<id>`
     in verdicts.yaml; `hidden=false` shows it again). `id` is from `enrichments`. Previews unless confirm=true."""
     return _run(lambda: sug.enrichment_hide(core.open_archive(archive), entity, id, hidden, confirm))
 

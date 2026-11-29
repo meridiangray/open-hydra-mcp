@@ -2,7 +2,7 @@
 import pytest
 
 from hydra.records import articles
-from hydra.archive import history
+from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import article, core, server
 

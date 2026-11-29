@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from hydra.archive import history, layout, resources
+from hydra.archive import layout, resources
+from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra.universe import table
 from hydra_mcp import agent, core
@@ -147,7 +148,7 @@ def test_decisions_list_what_was_answered_and_clear_takes_it_back(archive, tmp_p
     assert agent.decisions(archive)["count"] == 0 and len(persons(archive, "Di Moss")) == 2
 
 
-def test_symbology_reads_and_sets_a_link_colour_only_when_confirmed(archive, tmp_path):
+def test_symbology_reads_and_sets_a_type_icon_only_when_confirmed(archive, tmp_path):
     core.ingest(archive, [P("Person", name="Ed Pike"), P("Company", name="Pike Ltd"),
                           P("Directorship", director="Ed Pike", organization="Pike Ltd", role="director")],
                 text(tmp_path, "a.txt", "Ed Pike directs Pike Ltd."), "a")
@@ -155,16 +156,17 @@ def test_symbology_reads_and_sets_a_link_colour_only_when_confirmed(archive, tmp
     assert {t["key"] for t in s["types"]} >= {"Person", "Company"} and s["icons"]
     assert not any("svg" in i for i in s["icons"])                      # tokens, not pictures
     with pytest.raises(core.IngestError):
-        agent.set_symbology(archive, "link-colour", "Directorship", "red")
-    with pytest.raises(core.IngestError):
         agent.set_symbology(archive, "type-icon", "Person", "no-such-icon")
+    with pytest.raises(core.IngestError):
+        agent.set_symbology(archive, "link-colour", "Directorship", "#aa3300")        # no such kind any more
+    token = s["icons"][0]["token"]
     conf = archive / "wiki.yaml"
     said = lambda: conf.read_text(encoding="utf-8") if conf.is_file() else ""
-    pre = agent.set_symbology(archive, "link-colour", "Directorship", "#aa3300")
-    assert "next" in pre and pre["to"] == "#aa3300" and "aa3300" not in said()      # a preview writes nothing
-    done = agent.set_symbology(archive, "link-colour", "Directorship", "#aa3300", confirm=True)
-    assert "link_colours" in done["written"]
-    assert next(x for x in agent.symbology(archive)["links"] if x["key"] == "Directorship")["colour"] == "#aa3300"
+    pre = agent.set_symbology(archive, "type-icon", "Person", token)
+    assert "next" in pre and pre["to"] == token and f"Person: {token}" not in said()      # a preview writes nothing
+    done = agent.set_symbology(archive, "type-icon", "Person", token, confirm=True)
+    assert "icons" in done["written"]
+    assert next(x for x in agent.symbology(archive)["types"] if x["key"] == "Person")["icon"]
     assert history.log(archive)[0]["author"] == "agent:hydra-mcp"
 
 
@@ -172,8 +174,8 @@ def test_save_changes_previews_then_saves(archive, tmp_path):
     core.ingest(archive, [P("Person", name="Di Moss")], text(tmp_path, "s.txt", "Di Moss."), "a")
     prev = agent.save_changes(archive, "Add Di Moss")
     assert "next" in prev and prev["steps"] >= 1 and any(e["name"] == "Di Moss" for e in prev["entities"])
-    from hydra.archive import history
-    assert history.last_save(archive) is None
+    from hydra.archive.history import store as history, saves
+    assert saves.last_save(archive) is None
     done = agent.save_changes(archive, "Add Di Moss", "from s.txt", confirm=True)
     s = history.snap(archive, done["saved"])
     assert s["kind"] == "save" and s["author"].startswith("agent:hydra-mcp") and s["fields"]["description"] == "from s.txt"

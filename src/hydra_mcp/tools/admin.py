@@ -8,10 +8,10 @@ from hydra_mcp.app import _run, tool
 
 @tool()
 def upgrade(confirm: bool = False, archive: str | None = None) -> dict:
-    """Bring the archive up to date: an older format, or records still under an old schema name (Siting is now
-    GeoLink). Without `confirm` it lists the changes; with it they are made as one history step and the archive is
-    rebuilt. `check` says when an archive needs it."""
-    return _run(lambda: upkeep.upgrade(core.open_archive(archive), confirm))
+    """Bring the archive up to date: an older format, or records still under an old schema name. Without `confirm`
+    it lists the changes; with it they are made as one history step and the archive is rebuilt. `check` says when
+    an archive needs it."""
+    return _run(lambda: upkeep.upgrade(core.open_archive(archive, older=True), confirm))
 
 
 @tool()

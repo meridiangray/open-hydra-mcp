@@ -9,7 +9,7 @@ from hydra_mcp import calllog, core, server
 
 
 @pytest.fixture
-def arch(tmp_path):
+def arch(tmp_path, code_unchanged):
     out = core.create_archive(str(tmp_path / "case"), name="case", confirm=True)
     return core.open_archive(out["archive"])
 
@@ -36,7 +36,7 @@ def test_row_written_while_task_held_and_numbered(arch):
     assert [r["n"] for r in rows] == [1, 2]
     assert [r["tool"] for r in rows] == ["task_checkout", "tasks"]
     row = rows[1]
-    assert set(row) == {"n", "at", "tool", "args", "ok", "error", "ms", "step", "holder"}
+    assert set(row) == {"n", "at", "tool", "args", "ok", "error", "ms", "step", "holder", "note"}
     assert row["ok"] is True and row["error"] is None and row["at"].endswith("Z")
     assert row["holder"] in htasks.MCP_HOLDER and "archive" in row["args"]
     print("EXAMPLE ROW:", json.dumps(row))
@@ -101,3 +101,19 @@ def test_logging_failure_leaves_reply_unchanged(arch, monkeypatch):
     again = _call("workflows", {"archive": str(arch)})
     assert json.dumps(again, default=str, sort_keys=True) == json.dumps(good, default=str, sort_keys=True)
     assert len(_rows(arch, tid)) == 2
+
+
+def test_a_listing_that_misses_the_held_task_once_still_logs_under_it(arch, monkeypatch):
+    """Another call rewriting the task file (truncate, then fill) can make one listing miss it: not an untasked row."""
+    tid = _new_task(arch)
+    _call("task_checkout", {"id": tid, "archive": str(arch)})
+    real, seen = htasks.list_tasks, []
+
+    def torn(*a, **k):
+        seen.append(1)
+        return [] if len(seen) == 1 else real(*a, **k)
+    monkeypatch.setattr(calllog.tasks, "list_tasks", torn)
+    monkeypatch.setattr(calllog, "_cache", {})
+    _call("tasks", {"archive": str(arch)})
+    assert [r["tool"] for r in _rows(arch, tid)] == ["task_checkout", "tasks"]
+    assert _rows(arch, calllog.UNTASKED) == []

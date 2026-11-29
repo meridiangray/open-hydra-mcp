@@ -186,9 +186,10 @@ def test_link_image_previews_then_adds_a_hints_rule(archive, tmp_path):
     img.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
     pre = core.link_image(archive, str(img), "thumb", {"schema": "Person", "name": "Dana Hale"})
     assert not pre["added"] and "confirm" in pre["next"]
-    assert not (archive / layout.RESOURCES_DIR / "icons" / "harbor-badge.svg").exists()
+    media = archive / layout.RESOURCES_DIR / "media"
+    assert not list(media.glob("*.svg"))
     done = core.link_image(archive, str(img), "thumb", {"schema": "Person", "name": "Dana Hale"}, confirm=True)
-    assert done["added"] and (archive / layout.RESOURCES_DIR / "icons" / "harbor-badge.svg").is_file()
+    assert done["added"] and len(list(media.glob("*.svg"))) == 1     # an outside file goes in the media store, named by content
     assert "Dana Hale" in (archive / layout.HINTS).read_text(encoding="utf-8")
     with pytest.raises(core.IngestError, match="which entities"):
         core.link_image(archive, str(img), "thumb", {})

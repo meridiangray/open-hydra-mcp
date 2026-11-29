@@ -141,6 +141,10 @@ def outline(path: Path) -> dict:
         heads, source = _docx_heads(path), "heading styles"
     elif suffix in (".md", ".markdown", ".html", ".htm"):
         heads, source = _markup_heads(path), "headings"
+    if not heads and suffix == ".txt" and re.search(r"(?m)^#{1,6} \S", text):     # a kept web page: its headings are `#` lines
+        heads = [{"level": len(m.group(1)), "title": m.group(2).strip(), "page": None}
+                 for m in re.finditer(r"(?m)^(#{1,6}) (\S.*?)\s*$", text)]
+        source = "headings"
     contents = set()
     if not heads:
         heads = [{"level": _level(t), "title": t, "page": None} for _, t in profile._headings(text, 0, len(text))]

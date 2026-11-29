@@ -55,7 +55,7 @@ ALLOWED = {
     ("hydra_mcp.agent", "hydra.cli.todo"),
     ("hydra_mcp.agent", "hydra.wiki.pages.reviewqueue"),
     ("hydra_mcp.agent", "hydra.wiki.look.symbology"),
-    ("hydra_mcp.agent", "hydra.wiki.views.timelineview"),
+    ("hydra_mcp.agent", "hydra.wiki.look.symrules"),                  # swapped 2026-11-27 for the fixed timelineview row: set_symbology writes through the one rule writer; goes when that writer moves below the wiki (CZ687)
     ("hydra_mcp.core", "hydra.cli.init"),
     ("hydra_mcp.data", "hydra.cli.export"),
     ("hydra_mcp.data", "hydra.cli.pack"),
@@ -63,6 +63,7 @@ ALLOWED = {
     ("hydra_mcp.guidelines", "hydra.wiki.pages.readiness"),
     ("hydra_mcp.packages", "hydra.wiki.look.bazaar"),
     ("hydra_mcp.pipeline", "hydra.wiki.site"),
+    ("hydra_mcp.pipeline", "hydra.wiki.links"),                       # Links, read through site's re-export until W2
     ("hydra_mcp.tools.shape", "hydra.wiki.pages.readiness"),          # moved from hydra_mcp.server with wiki_readiness (M1)
     ("hydra_mcp.workflows", "hydra.cli.check"),
     ("hydra_mcp.workflows", "hydra.cli.details"),

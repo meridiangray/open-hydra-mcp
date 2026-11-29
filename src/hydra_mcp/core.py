@@ -20,20 +20,22 @@ from pathlib import Path
 
 from hydra.build import run as build  # noqa: F401  (build: tests patch core.build.build_archive)
 from hydra.schema import loader as schema
-from hydra.archive import history, layout, resources  # noqa: F401
+from hydra.archive import layout, resources  # noqa: F401
+from hydra.archive.history import store as history  # noqa: F401  # noqa: F401
 from hydra.records import entities
 from hydra.schema import props as hprops
 from hydra.api import sources as _sources
 from hydra.api.errors import IngestError
-from hydra.api.records import (FACT_PROPS, IMAGE_FIELDS, NAME_PROPS, SLUG, VALID_NAME, _FILE_CACHE,  # noqa: F401
-                               _batch_source_text, _built, _cached, _canon_by_member, _canon_row, _canon_rows,
-                               _declared, _existing_names, _facts, _facts_of_batch, _h_of, _ids_in, _keyed,
-                               _publish_pinned, _slug, _universe_layer, _values, _yaml, basis_errors, basis_of,
-                               check_records, ingest, normalize, storable)
+from hydra.api.recordcheck import (FACT_PROPS, IMAGE_FIELDS, NAME_PROPS, SLUG, VALID_NAME,  # noqa: F401
+                                   _facts_of_batch, _slug, _values, basis_errors, basis_of, normalize, storable)
+from hydra.api.recordread import (_FILE_CACHE,  # noqa: F401
+                                  _batch_source_text, _built, _cached, _canon_by_member, _canon_row, _canon_rows,
+                                  _declared, _existing_names, _facts, _h_of, _ids_in, _keyed, _universe_layer, _yaml)
+from hydra.api.records import _publish_pinned, check_records, ingest  # noqa: F401
 from hydra.api.sources import AGENT, SOURCE_FILES, resolve_file  # noqa: F401
 from hydra.identity import types
 from hydra.shape import rules
-from hydra.api.images import ANSI, _read_credit, credit_sidecar, link_image  # noqa: F401  (moved: plans/imports.md I2c)
+from hydra.api.images import ANSI, credit_sidecar, link_image  # noqa: F401  (moved: plans/imports.md I2c)
 
 from hydra_mcp import mint  # noqa: F401
 from hydra.cli import init
@@ -50,7 +52,7 @@ _existing_source = _sources.existing_source
 _new_source = _sources.new_source
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-READ_LIMIT = 30_000                               # characters of a file's text per read_file call: 60k overflowed
+READ_LIMIT = int(os.environ.get("HYDRA_MCP_READ_CHARS") or 60_000)   # characters of a file's or source's text per read_file / read_source call: one setting, so a read spans many pages; 60k chars is ~15k tokens, under the 25k-token reply cap Claude Code applies unless MAX_MCP_OUTPUT_TOKENS is raised
                                                   # Claude Code's 25k-token tool-output cap (2026-11-21 Pollard run)
 
 
@@ -77,17 +79,20 @@ DEFAULTS_NOTE = ("No archive is selected, so this uses hydra's defaults (its sch
 # ---- the archive -----------------------------------------------------------------
 
 
-def open_archive(path: str | None = None) -> Path:
+def open_archive(path: str | None = None, older: bool = False) -> Path:
     """The archive to work on: `path`, else $HYDRA_ARCHIVE, else the active archive
     or the current folder (as `hydra-ctl` decides). Raises NoArchive when none is
     selected, and IngestError when the one named isn't an archive."""
     named = path or os.environ.get("HYDRA_ARCHIVE") or None
     try:
-        root = build.open_archive(named)
+        root = build.open_archive(named, older=older)
     except SystemExit as e:
         msg = str(e.code).removeprefix("hydra: ")
         if named is None and msg.startswith("no archive given"):
             raise NoArchive(NO_ARCHIVE) from None
+        if "hydra-ctl upgrade" in msg:
+            raise IngestError(f"{msg}. The `upgrade` tool does it: call it without confirm, show the person the "
+                              "changes, then call it with confirm=true") from None
         raise IngestError(f"{msg}. Ask the person for the folder of an existing archive, or offer "
                           "`create_archive` to start a new one.") from None
     if resources.is_pack(root):

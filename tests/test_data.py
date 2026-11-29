@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from hydra import media
 from hydra.archive import collections_io, layout
 from hydra.cli import main as cli
 from hydra_mcp import core, data, server
@@ -106,11 +107,12 @@ def test_link_image_writes_the_credit_beside_the_image(archive, tmp_path):
     credit = {"author": "A. Photographer", "licence": "CC BY 4.0", "url": "https://example.org/ann"}
     pre = core.link_image(archive, str(img), "portrait", {"name": "Ann Lee"}, False, credit)
     assert pre["credit"] == {"artist": "A. Photographer", "licence": "CC BY 4.0", "commons": "https://example.org/ann"}
-    assert not (archive / layout.RESOURCES_DIR / "portraits").exists()
+    assert not (archive / layout.MEDIA_DIR).exists()
     done = core.link_image(archive, str(img), "portrait", {"name": "Ann Lee"}, True, credit)
     assert done["added"] and done["snapshot"]
-    side = archive / layout.RESOURCES_DIR / "portraits" / "ann.png.credit.json"
-    assert json.loads(side.read_text(encoding="utf-8")) == pre["credit"]
+    store = media.archive_store(archive)
+    (kept,) = store.list()
+    assert store.credit(kept.key) == pre["credit"]
     for bad in ({"author": "x", "mood": "y"}, {"url": "javascript:alert(1)"}, {"author": " "}):
         with pytest.raises(core.IngestError):
             core.link_image(archive, str(img), "portrait", {"name": "Ann Lee"}, False, bad)
@@ -123,8 +125,8 @@ def test_link_images_takes_credits_and_one_step(archive, tmp_path):
     out = agent.link_images(archive, [{"image": str(img), "kind": "logo", "name": "Acme Corp",
                                        "credit": {"author": "Acme", "licence": "own work"}}], confirm=True)
     assert out["added"] == 1 and out["snapshot"]
-    side = archive / layout.RESOURCES_DIR / "logos" / "acme.png.credit.json"
-    assert json.loads(side.read_text(encoding="utf-8")) == {"artist": "Acme", "licence": "own work"}
+    (kept,) = media.archive_store(archive).list()
+    assert media.archive_store(archive).credit(kept.key) == {"artist": "Acme", "licence": "own work"}
 
 
 def test_export_and_pack_stay_inside_the_named_folder(archive, tmp_path):

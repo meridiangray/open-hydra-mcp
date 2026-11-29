@@ -5,6 +5,10 @@ amending records, looking entities up, the schema, collections, and switching to
 the operations' spec and results differ from these tools' (see hydra-docs plans/imports.md §7, M1)."""
 from __future__ import annotations
 
+import re
+
+from hydra.api import ApiError, Ctx, registry
+from hydra.api import questions as _questions  # noqa: F401  (registers ask_person and answer_question)
 from hydra.schema import vocab
 from hydra.identity import types
 
@@ -147,6 +151,41 @@ def amend_records(collection: str, records: list[dict] | None = None, remove: li
     return _run(lambda: agent.amend_records(core.open_archive(archive), collection, records, remove, "id", confirm, details))
 
 
+def _op(name: str, root, args: dict, confirm: bool, run: str | None = None) -> dict:
+    """Run hydra.api operation `name` as this session's agent (actor `agent:<client>`, the run, the checked-out task).
+    An ApiError reaches the client as {error, why, do}."""
+    client = re.sub(r"[^a-z0-9._-]+", "-", (wf.client_name() or "mcp").lower()).strip("-._")[:64] or "mcp"
+    ctx = Ctx(root, actor=f"agent:{client}", run=(run or "").strip() or f"mcp#{wf.SESSION}", task=wf.current_task(root),
+              confirm=bool(confirm))
+    try:
+        return registry.get(name)(ctx, args)
+    except ApiError as e:
+        err = ValueError(e.message)
+        err.payload = e.as_dict()
+        raise err from None
+
+
+@tool(name="ask_person")
+def ask_person_tool(question: str, records: list[str] | None = None, quote: str | None = None,
+                    source: str | None = None, page: int | None = None, options: list[str] | None = None,
+                    suggestion: str | None = None, kind: str | None = None, run: str | None = None,
+                    confirm: bool = False, archive: str | None = None, actions: dict | None = None) -> dict:
+    """Ask the person a question you cannot settle from the source; it waits for them as a card on the wiki's Review
+    page. Give `records` (the ids it concerns), the `quote` it rests on word for word with its `source` and `page`,
+    and `options` (at most 9) when there are a few answers; the person may also answer in their own words.
+    `suggestion` is what you would do if they agree; `kind` a short word for the question; `run` names your run.
+    Asking the same question about the same records and quote again is one question. Without `confirm` it
+    previews and writes nothing. Never answer it yourself. `actions` {option: {do, body, key?}} is for the place-fit
+    questions that `geo_report`'s flags raise (the person's click runs it); leave it out otherwise."""
+    def go():
+        args = {k: v for k, v in (("question", question), ("records", records), ("quote", quote), ("source", source),
+                                  ("page", page), ("options", options), ("suggestion", suggestion), ("kind", kind),
+                                  ("actions", actions))
+                if v is not None}
+        return _op("ask_person", core.open_archive(archive), args, confirm, run)
+    return _run(go)
+
+
 @tool()
 def preview(records: list[dict], archive: str | None = None) -> dict:
     """What saving a batch would change, built aside, writing nothing: the entities it
@@ -156,16 +195,28 @@ def preview(records: list[dict], archive: str | None = None) -> dict:
 
 
 @tool()
-def describe_schema(schema: str | None = None, archive: str | None = None) -> dict:
+def describe_schema(schema: str | None = None, types: list[str] | None = None, archive: str | None = None) -> dict:
     """The entity types and relationships records can use. With no `schema`, lists
     them (a relationship shows its two end fields). With one ("Person", "Employment"),
     lists every property it accepts: its type (string, date, entity...), which are
     required, and for a link the kind of entity it takes. Check a type here before
     writing records of it, and again to double-check a record you wrote. For themes,
-    the fields worth filling in and Wikidata codes, use `properties`."""
+    the fields worth filling in and Wikidata codes, use `properties`. `card` (with a
+    `schema`, or `types` for several) is the compact shape card the page-flow engine
+    gives its models: the fields, each link with what its two ends mean (an Ownership's
+    owner and asset, a Membership's member and organization), the archetype signs and
+    the vocabulary words. Read it to pick the right link type."""
     def go():
-        core.archive_or_defaults(archive)
-        return core.describe_schema(schema)
+        from hydra.schema import card as _card
+        root, _ = core.archive_or_defaults(archive)
+        out = core.describe_schema(schema)
+        asked = [*([schema] if schema else []), *(types or [])]
+        if asked:
+            from hydra.schema import loader as _schema
+            ends = [r for t in asked if (_schema.SCHEMA.get(t) or {}).get("edge")
+                    for r in (_schema.resolve(t)["props"][_schema.SCHEMA[t]["edge"][k]].get("range") for k in ("source", "target")) if r]
+            out["card"] = _card.card(root, [*asked, *ends])
+        return out
     return _run(go)
 
 
@@ -247,12 +298,60 @@ def check_records(records: list[dict], collection: str | None = None, source: di
 
 
 @tool()
-def read_source(source: str, offset: int = 0, find: list[str] | None = None, archive: str | None = None) -> dict:
+def read_source(source: str, offset: int = 0, find: list[str] | None = None, page: int | None = None,
+                pages: str | None = None, reach: int | None = None, archive: str | None = None) -> dict:
     """A kept source's text (by its id, from `fetch_source` or `save`), in parts from
     `offset` (for a kept PDF with `page_ranges`: each page's start and end in the text); or, with `find` (words), every sentence containing one of them: the
-    sentences to quote in `notes`."""
+    sentences to quote in `notes`. Or by page: `page` (36) and/or `pages` ("36-38") give those pages' text, each under
+    its page number (a source with no pages, such as a text file, is in parts of 3,500 characters, numbered from 1:
+    the numbers the page-flow engine and Apollo show). `reach` neighbouring pages each side come too, marked context
+    (default env HYDRA_PAGE_REACH, 1; 0 for none)."""
     def go():
-        return src_mod.read(core.open_archive(archive), source, offset, find)
+        root = core.open_archive(archive)
+        if page is not None or pages:
+            from hydra.api import sources as hsources
+            return hsources.read_pages(root, source, page, pages, reach)
+        return src_mod.read(root, source, offset, find)
+    return _run(go)
+
+
+@tool()
+def source_note(source: str, archive: str | None = None) -> dict:
+    """What an earlier agent wrote about a kept source for the next one (`source`: its id): who is who (each tracked
+    entity, its record id, who they are, the short forms the text uses for them with a page, doubts), the story so far,
+    open threads, the pages covered, and the task that wrote it. Read it before you read the pages; `text` is empty
+    when none was written. It is the agent's own account, never a quote: quotes come from `read_source`."""
+    def go():
+        from hydra.api import sources as hsources
+        from hydra.records import sourcenote
+        root = core.open_archive(archive)
+        sid = hsources.existing_source(root, source)["id"]
+        text = sourcenote.read(root, sid)
+        return {"source": sid, "text": text, "chars": len(text)}
+    return _run(go)
+
+
+@tool()
+def save_source_note(source: str, text: str, confirm: bool = False, archive: str | None = None) -> dict:
+    """Write the note on a kept source (see `source_note`): the whole note, Markdown, with the earlier note's lines
+    kept (every who-is-who line `- **Name** ...` it had must still be there) and yours added or corrected. Use the
+    headings Who is who, Story so far, Open threads, Pages covered. Without `confirm` it previews (sizes, entities)
+    and writes nothing; with it one history step is taken."""
+    def go():
+        from hydra.api import sources as hsources
+        from hydra.archive import writelock
+        from hydra.records import sourcenote
+        root = core.open_archive(archive)
+        sid = hsources.existing_source(root, source)["id"]
+        try:
+            if not confirm:
+                return {**{k: v for k, v in sourcenote.plan(root, sid, text).items() if k != "text"},
+                        "next": "call again with confirm=true to save it"}
+            with writelock.hold(root, wf._holder(root)):
+                out = sourcenote.write(root, sid, text, wf.current_task(root), f"hydra-mcp note on source {sid}")
+        except sourcenote.Refused as e:
+            raise core.IngestError(str(e)) from None
+        return {**{k: v for k, v in out.items() if k != "text"}, "saved": True}
     return _run(go)
 
 
@@ -270,7 +369,7 @@ def sources(query: str | None = None, uncited_only: bool = False, archive: str |
 @tool()
 def cite(citations: list[dict] | None = None, confirm: bool = False, archive: str | None = None,
          sources: list[dict] | None = None) -> dict:
-    """Say where in a kept source a saved record's facts are: a list of {record, source, pages?, pdfPages?, locator?, quote?}. `record` is a record id (as `get_records` shows it); `source` the source document's id; `pages` the number printed on the document ("14", "I-16"); `pdfPages` the page of the PDF file ("20"); a scan's two differ (PDF p. 20 prints "1"); give either or both; `locator` anything else that finds it; `quote` the words, exactly as the source has them (gives `pdfPages`, and `pages` too when readable). A row with only record and source removes that citation. `sources` says what a kept source is: a list of {source, title?, author?, publisher?, published?, url?, summary?, language?, keywords?, duration?, pictured?, call_number?}. Without `confirm` it shows the rows resolved and any problem; call again with confirm=true to write them. More: guide("sources", "cite")"""
+    """Say where in a kept source a saved record's facts are: a list of {record, source, pages?, pdfPages?, locator?, quote?}. `record` is a record id (as `get_records` shows it); `source` the source document's id; `pages` the number printed on the document ("14", "I-16"); `pdfPages` the page of the PDF file ("20"); a scan's two differ (PDF p. 20 prints "1"); give either or both; `locator` anything else that finds it; `quote` the words, exactly as the source has them (gives `pdfPages`, and `pages` too when readable). A row with only record and source removes that citation. `sources` says what a kept source is: a list of {source, title?, author?, publisher?, published?, url?, summary?, language?, keywords?, duration?, pictured?, call_number?, kind?}. Without `confirm` it shows the rows resolved and any problem; call again with confirm=true to write them. More: guide("sources", "cite")"""
     return _run(lambda: agent.cite(core.open_archive(archive), citations, confirm, sources))
 
 

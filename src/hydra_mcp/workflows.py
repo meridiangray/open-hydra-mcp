@@ -438,14 +438,20 @@ def task_show(root: Path, task_id: str | None = None) -> dict:
     return _wrap(tasks.get_task, root, _task_id(root, task_id))
 
 
+# What the agent already holds from checkout and does not need again on a tick: the task's identity and settings.
+TICK_DROP = ("title", "workflow", "context", "route", "model", "client", "collection", "views", "guides", "authorized",
+             "holder", "since", "last_activity", "idle", "stale", "start_snapshot", "end_snapshot", "file", "steps", "log")
+TICK_DROP_EMPTY = ("sources", "cited_sources", "uncited_sources", "claims")
+
+
 def _tick_reply(out: dict) -> dict:
-    """A tick's reply: the step ticked, the counts and the next step. The whole step list and log came back on
-    every tick (about 6k tokens), and a Sonnet run stopped ticking because of it (2026-11-21 Pollard run)."""
+    """A tick's reply: the step ticked, the counts, the next step and any check result. The whole step list and log came
+    back on every tick (about 6k tokens, a Sonnet run stopped ticking because of it, 2026-11-21), and then the same ~2.9k
+    chars of task block (title, route, guides, holder, snapshots) on all of them (2026-11-26 Assemble: 26k chars in 9
+    ticks). The reply is the next step and the counts; `task()` shows the rest."""
     if not isinstance(out, dict) or "steps" not in out:
         return out
-    short = {k: v for k, v in out.items() if k not in ("steps", "log")}
-    if out.get("log"):
-        short["log"] = out["log"][-3:]
+    short = {k: v for k, v in out.items() if k not in TICK_DROP and not (k in TICK_DROP_EMPTY and not v)}
     short["more"] = "task() shows every step and the whole log"
     return short
 

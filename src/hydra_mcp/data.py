@@ -17,7 +17,7 @@ from pathlib import Path
 
 from hydra.structure import graphquery
 from hydra.records import collectionops
-from hydra.archive import history
+from hydra.archive.history import store as history
 from hydra_mcp import workflows
 from hydra_mcp.core import AGENT
 from hydra.cli import export as ex, pack as pk

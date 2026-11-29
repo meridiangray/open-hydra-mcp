@@ -6,7 +6,8 @@ import json
 import pytest
 
 from hydra.records import articles
-from hydra.archive import history, layout
+from hydra.archive import layout
+from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import agent, article, core, upkeep
 

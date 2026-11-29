@@ -66,13 +66,13 @@ def test_apply_previews_then_writes_through_the_named_tool(archive):
     done = suggestions.apply(archive, "Bo Grant", loc["id"], confirm=True)
     assert done["result"]["written"] >= 1
     with pytest.raises(core.IngestError, match="probe"):
-        suggestions.apply(archive, "Bo Grant", "wikidata-find")
+        suggestions.apply(archive, "Bo Grant", "wkf")
 
 
 def test_dismiss_previews_then_hides(archive):
-    assert suggestions.dismiss(archive, "Bo Grant", "wikidata-find")["would_dismiss"] == "wikidata-find"
+    assert suggestions.dismiss(archive, "Bo Grant", "wkf")["would_dismiss"] == "wkf"
     assert "wikidata-find" in {s["rule"] for s in suggestions.suggestions(archive, "Bo Grant")["suggestions"]}
-    suggestions.dismiss(archive, "Bo Grant", "wikidata-find", confirm=True)
+    suggestions.dismiss(archive, "Bo Grant", "wkf", confirm=True)
     assert "wikidata-find" not in {s["rule"] for s in suggestions.suggestions(archive, "Bo Grant")["suggestions"]}
     with pytest.raises(core.IngestError, match="not a suggestion"):
         suggestions.dismiss(archive, "Bo Grant", "nope", confirm=True)
@@ -84,9 +84,9 @@ def test_match_picks_a_candidate_and_writes_the_key_through_pin_upstream(archive
     monkeypatch.setitem(suggest.SOURCES, "wikidata.search", lambda page, req: {"query": req.get("query") or "Bo Grant", "hits": hits})
     out = suggestions.probe(archive, "Bo Grant", "wikidata-find", query="Bo Grant Texas", raw=True)
     assert out["raw"]["query"] == "Bo Grant Texas" and len(out["mapped"]["candidates"]) == 2
-    pre = suggestions.apply(archive, "Bo Grant", "wikidata-find", {"candidate": 1})
+    pre = suggestions.apply(archive, "Bo Grant", "wkf", {"candidate": 1})
     assert pre["tool"] == "pin_upstream" and pre["args"]["h"] == "wikidata:Q2" and "result" not in pre
-    done = suggestions.apply(archive, "Bo Grant", "wikidata-find", {"candidate": 1}, confirm=True)
+    done = suggestions.apply(archive, "Bo Grant", "wkf", {"candidate": 1}, confirm=True)
     assert done["result"]["key"] == "wikidata:Q2" and done["result"]["pinned"] is True
     assert "wikidata" in {s["rule"] for s in suggestions.suggestions(archive, "wikidata:Q2")["suggestions"]}
 

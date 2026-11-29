@@ -13,11 +13,11 @@ A map of every tool: when to reach for it and how. The agent reads the guide thr
 
 A client may load only some tools. Every tool is in one set; `core` is always on. The server starts with `core` (or the sets named by `hydra-mcp --toolsets core,geo` or env `HYDRA_MCP_TOOLSETS`; `all` is everything). If a tool you need is missing, call `toolsets()` to list the sets, then `toolset_enable("<set>")`: the client is told the tool list changed. `task_checkout` switches on the sets its task's route needs and says so in `toolsets_enabled`. `toolset_disable`, `tool_on` and `tool_off` switch a set off or a single tool on or off. The same choices live in `mcp.yaml` (machine-wide, with an optional `.hydra/mcp.yaml` per archive) and are edited from a shell with `hydra-mcp config show | on | off | reset`; a running server picks up the change before its next call. Sets or tools the person lists under `locked` cannot be switched on by an agent.
 
-- **`core`**: Always on: guide, tasks, records, sources, schema, recipes. `guide`, `workflows`, `details`, `tasks`, `task`, `task_new`, `task_checkout`, `task_step`, `task_add`, `task_verify`, `task_release`, `task_close`, `contexts`, `context_checkout`, `create_archive`, `describe_schema`, `properties`, `check`, `check_records`, `save`, `preview`, `get_records`, `amend_records`, `find_entities`, `explain_entity`, `read_file`, `source_profile`, `source_outline`, `source_names`, `read_source`, `sources`, `cite`, `labelling_guidelines`, `vocabularies`, `keys`, `collections`, `collection_create`, `recipe`, `paths`, `toolsets`, `toolset_enable`, `toolset_disable`, `tool_on`, `tool_off`, `extra_fields`, `field_assign`.
-- **`enrich`**: Sources fetched and swapped, suggestions, images, stubs, open questions. `fetch_source`, `drop_source`, `swap_source`, `source_report`, `wikipedia_footnotes`, `read_page`, `probe`, `suggestions`, `apply_suggestion`, `dismiss_suggestion`, `suggestions_reset`, `enrichers`, `enrichments`, `enrichment_delete`, `enrichment_hide`, `wikidata_purge`, `link_image`, `link_images`, `stubs`, `graduate_stub`, `pin_upstream`, `open_questions`, `answer`, `decisions`, `open_ends`, `neighbors`, `cast`.
-- **`wikidata`**: Link entries to Wikidata as questions for the person; a confirmed match brings its picture. `wikidata_questions`, `wikidata_answer`, `wikidata_status`.
+- **`core`**: Always on: guide, tasks, records, sources, schema, recipes. `guide`, `workflows`, `details`, `tasks`, `task`, `task_new`, `task_checkout`, `task_step`, `task_add`, `task_verify`, `task_release`, `task_close`, `contexts`, `context_checkout`, `create_archive`, `describe_schema`, `properties`, `check`, `check_records`, `save`, `preview`, `get_records`, `amend_records`, `ask_person`, `find_entities`, `explain_entity`, `read_file`, `source_profile`, `source_outline`, `source_names`, `read_source`, `source_note`, `save_source_note`, `sources`, `cite`, `labelling_guidelines`, `vocabularies`, `keys`, `collections`, `collection_create`, `recipe`, `paths`, `toolsets`, `toolset_enable`, `toolset_disable`, `tool_on`, `tool_off`, `extra_fields`, `field_assign`.
+- **`enrich`**: Sources fetched and swapped, suggestions, images, stubs, open questions. `fetch_source`, `drop_source`, `swap_source`, `source_report`, `wikipedia_footnotes`, `read_page`, `probe`, `suggestions`, `apply_suggestion`, `links_sweep`, `assemble`, `run_check`, `dismiss_suggestion`, `suggestions_reset`, `enrichers`, `enrichments`, `enrichment_delete`, `enrichment_hide`, `wikidata_purge`, `link_image`, `link_images`, `stubs`, `graduate_stub`, `pin_upstream`, `open_questions`, `answer`, `decisions`, `open_ends`, `neighbors`, `cast`.
+- **`wikidata`**: Link entries to Wikidata as questions for the person; a confirmed match brings its picture. `wikidata_questions`, `wikidata_answer`, `wikidata_status`, `wikidata_sweep`, `wikidata_decide`.
 - **`checks`**: Read-only reviewers for a second look at saved records; they never build or write. `check_values`, `check_rules`, `check_graph`, `source_page_image`.
-- **`geo`**: Places, features, GeoLinks, layers. `geo_aspects`, `geo_contexts`, `geo_enable`, `geo_locate`, `geo_measure`, `geo_query`, `geo_register_status`, `geo_report`, `geo_resolve`, `geo_summarize`, `draw_feature`, `move_feature`, `delete_feature`, `transform_geometry`, `edit_geolink`, `edit_siting`, `layer_add`, `layer_list`, `layer_remove`, `set_primary`.
+- **`geo`**: Places, features, GeoLinks, layers. `geo_aspects`, `geo_contexts`, `geo_enable`, `geo_locate`, `geo_measure`, `geo_query`, `geo_register_status`, `geo_report`, `geo_resolve`, `geo_summarize`, `draw_feature`, `move_feature`, `delete_feature`, `transform_geometry`, `edit_geolink`, `layer_add`, `layer_list`, `layer_remove`, `set_primary`.
 - **`shape`**: Labels, collections, views, article sections, the wiki. `label`, `tags`, `badges`, `positions`, `set_positions`, `tree`, `set_collection`, `set_collection_views`, `set_collection_group`, `collection_merge`, `collection_rename`, `collection_delete`, `move_records`, `view_check`, `view_config`, `symbology`, `set_symbology`, `article_sections`, `set_article_section`, `remove_article_section`, `move_article_section`, `site`, `wiki_serve`, `wiki_stop`, `publish`, `wiki_readiness`.
 - **`admin`**: Settings, scope, packages, export, history, build. `archive_settings`, `scope`, `set_scope`, `packages`, `package_install`, `pack`, `upgrade`, `export`, `history_log`, `history_diff`, `history_restore`, `universe_build`, `save_changes`.
 
@@ -44,7 +44,7 @@ guide("start") → tasks → task_new → task_checkout
 | `details` | An unfamiliar archive | Records, types, collections, tree roots, open questions in one call |
 | `check` | Structural problems | Rules files, records and sources, by level; builds nothing |
 | `labelling_guidelines` | First call on an archive, and before writing records | Record format, vocabularies, keys, rank ladder |
-| `describe_schema` | Before writing a type | No `schema`: the types. With one: its properties and what each link takes |
+| `describe_schema` | Before writing a type | No `schema`: the types. With one (or `types`): its properties, what each link takes, and `card`, the compact shape card (fields, what each end of a link means, archetype signs, vocabulary words) |
 | `properties` | Which fields a type takes, and a Wikidata code for one | `schema` (`level` common or all, `theme`): the fields by theme with codes and the links the type takes. `query`: fields of every schema, and Wikidata matches. `code`: one property |
 | `extra_fields` | After a save that found fields outside FtM | Each kept field, its records, its code, the closest Wikidata properties |
 | `vocabularies` | Before a `status` or `capacity` word | A word not listed is shown raw |
@@ -78,7 +78,8 @@ guide("start") → tasks → task_new → task_checkout
 | `sources` | Which sources are kept | `query`, `uncited_only`; each with its id, URL or file, citations |
 | `fetch_source` | The fact is on a web page | Keeps it; describe it with `title`, `author`, `publisher`, `published`, `summary`. A refusing page stays out; a thin page (front page, menus) is not kept without `keep=true` |
 | `drop_source` | A page was kept by mistake | Removes a kept source no record cites; one that is cited is refused, with the records listed |
-| `read_source` | After fetching, or from `sources` | The text in parts; `find` returns the sentences holding your words: your quotes |
+| `read_source` | After fetching, or from `sources` | The text in parts; `find` returns the sentences holding your words: your quotes; `page` / `pages` ("36-38") give those pages by the numbers the page-flow engine and Apollo use (`reach` neighbours, env `HYDRA_PAGE_REACH`) |
+| `source_note` / `save_source_note` | Before reading a source for a run, and when you finish | The note an earlier agent kept on the source (who is who, story, open threads, pages covered); the save keeps its lines, previews unless `confirm` |
 | `read_file` | The source is a local file | A short file whole. A long one: first its profile and parts (no text), then `part=n` one at a time |
 | `source_profile` | Before reading a long file, or at Gate 1 | Pages, OCR noise, redactions, headings, front and back matter, parts, warnings; kept by content |
 | `source_outline` | Planning the parts of a document | Headings with level, offset and page: PDF bookmarks (not scan batches), Word styles, Markdown/HTML headings, else heading lines; contents pages left out |
@@ -104,6 +105,7 @@ Quote only text you read through these tools.
 | `preview` | A big or uncertain batch | Builds aside: what it adds, merges, asks |
 | `save` | Records are clean | `source` for one file or text, else each record cites its `sources` |
 | `amend_records` | Fixing a saved record | Same `id` replaces it whole; `remove` drops |
+| `ask_person` | A question the source cannot settle (a check you cannot fix) | A card on the person's Review page; the same question twice is one; never answer it yourself |
 | `field_assign` | A field outside FtM should become a real one | `field`, `schema`, `to`: `Schema.prop`, `new:<name>` with `wd` (P…), or `drop`; preview, then `confirm` |
 | `stubs` | After saving | Names links hold that no record has |
 | `graduate_stub` | The person wants a bare entity for a name | `name`, `as_schema`; preview, then `confirm` |
@@ -136,6 +138,7 @@ Quote only text you read through these tools.
 | `enrichers` | Which outside sources exist | Id, label, what the entry needs |
 | `probe` | Ask one outside source once | Match, Compare, Lead, Portrait; writes no records |
 | `apply_suggestion` | Write one suggestion | `picks`: `{"candidate": n}` or `{"rows": [...]}`; preview, then `confirm` |
+| `links_sweep` | Every Merge, Resolve and cast of the named collections at once | applies what a passage or kept sentence settles, asks the rest in Review; preview, then `confirm` |
 | `dismiss_suggestion` | A suggestion is not wanted | Not offered again |
 | `enrichments` | What Enrich added | The ledger: id, source, time, what it wrote |
 | `enrichment_hide`, `enrichment_delete` | Keep it off the page; remove it | By the id from `enrichments`; delete is the person's |
@@ -143,6 +146,10 @@ Quote only text you read through these tools.
 | `wikidata_questions` | Link the archive to Wikidata | Entries with no key, what the archive says, Wikidata's candidates; put them to the person |
 | `wikidata_answer` | The person picked a candidate, or none | Pins the key, then imports the item's picture with its licence; `none` stops asking; preview, then `confirm` |
 | `wikidata_status` | How far linking has got | Matched, answered none, open |
+| `wikidata_sweep` | Match a run's collections to Wikidata (the wikidata workflow) | Each person, company and place with no key searched once; candidates become Review questions; preview, then `confirm` |
+| `wikidata_decide` | Answer one of those questions, when the task authorizes it | `accept` (with `qid`), `reject` or `leave`; accept and reject keep the quote and the candidates' facts; preview, then `confirm` |
+| `run_check` | The Timeline (`dates`) or Finance (`amounts`) check of a run's collections | Date and amount findings not yet fixed or asked, and what is only listed (no date; no currency); reads only, `confirm` keeps the collections for the count step |
+| `assemble` | Put a run's entities together as one graph (the assemble workflow) | Merges what a passage settles, asks two-candidate cases, reports open ends, groups, untied entities and rule findings; preview, then `confirm`; `consolidate` refused until hydra can rekey |
 
 ### Second look (`checks` set)
 
@@ -172,7 +179,7 @@ Where an entity is, is a GeoLink to a Place or a drawn Feature, with a role and 
 | `geo_locate` | Where one entity is | Primary place, geolinks, reach; `as_of` |
 | `geo_query` | What is within, near or holding | One of `within`, `near`, `containing`; `within` also takes an ad-hoc shape `{"geometry": GeoJSON}`; `limit`, `offset` |
 | `geo_measure` | Distance, or an area | Entities, points or GeoJSON |
-| `set_primary`, `edit_geolink` | Another main place; a wrong role, dates, removal | Previewed; `edit_siting` is the old name of `edit_geolink` |
+| `set_primary`, `edit_geolink` | Another main place; a wrong role, dates, removal | Previewed |
 | `transform_geometry` | A shape too detailed, or a point, box or circle | `simplify`, `to_point`, `to_bbox`, `circle`, `fix` |
 | `draw_feature` | A source gives a shape | `archetype` or `kind`; `entity` or `new`; GeoJSON `geometry` |
 | `move_feature`, `delete_feature` | A drawn place is wrong | `entity` or `feature`, then `geometry` or `delta_m` [east, north in metres]. An entry's own drawn shape is redrawn in place; a source's point or shape gets a copy of its own and the geo link record is not kept. `delete_feature(feature)` removes a drawn shape and its geolinks. Previewed |

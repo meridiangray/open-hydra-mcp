@@ -9,6 +9,10 @@
                          match brings its picture without anyone viewing images here. `none`: the Match suggestion is
                          dismissed, so the entry is not asked again. A preview unless `confirm`.
     wikidata_status      how many entries are matched, still to ask, or answered "none".
+    wikidata_sweep       the Wikidata flow's pass over a run's collections: hydra.enrich.links.sweep, Match only; each
+                         entry's candidates become one Review question (`ask-…`, kind wikidata).
+    wikidata_decide      an agent's answer to one of those questions when the task authorizes it (Answer questions):
+                         accept a candidate, reject them all, or leave it open, the basis kept with the answer.
 
 It drives the same engine as the wiki's Suggestions drawer (hydra/suggest.py): one probe cache, one ledger, so a
 person sees in the wiki exactly what an agent did here. The tools themselves are in `tools/wikidata.py`.
@@ -22,7 +26,8 @@ from hydra_mcp.core import IngestError
 from hydra.enrich import suggest
 from hydra.records import entities
 
-MATCH, PORTRAIT = "wikidata-find", "commons"
+MATCH, PORTRAIT = "wikidata-find", "commons"                              # the enrichers
+MATCH_ID, PORTRAIT_ID = suggest.suggestion_id(MATCH), suggest.suggestion_id(PORTRAIT)   # their suggestions
 NEXT = "put each question to the person (an entry, what the archive says, the candidates); call wikidata_answer with their pick"
 FACTS = ("birthDate", "deathDate", "incorporationDate", "dissolutionDate", "date", "startDate", "endDate",
          "nationality", "country", "jurisdiction", "gender", "position", "description")
@@ -56,7 +61,7 @@ def _open(root: Path) -> list[dict]:
                 continue
             if m._is(page, "Document"):                     # a kept source (a document, an article) is no entity to match
                 continue
-            if MATCH in m.dismissed(root, body):
+            if MATCH_ID in m.dismissed(root, body):
                 continue
             out.append(page)
         return out
@@ -104,7 +109,7 @@ def answer(root: Path, entity: str, qid: str, confirm: bool = False) -> dict:
         if not confirm:
             return {"entity": entity, "would": "dismiss the Wikidata match: this entry is not asked again",
                     "next": "confirm with the person, then call again with confirm=true"}
-        out = _s(lambda m: m.dismiss(root, body, MATCH))
+        out = _s(lambda m: m.dismiss(root, body, MATCH_ID))
         workflows.hook_log(root, f"wikidata: no match for {entity}")
         return {"entity": entity, "dismissed": True, "result": out}
     got = _s(lambda m: m._read_probe(root, MATCH, body))
@@ -115,7 +120,7 @@ def answer(root: Path, entity: str, qid: str, confirm: bool = False) -> dict:
     if n is None:
         raise IngestError(f"{qid} is not among {entity}'s candidates ({', '.join(c['qid'] for c in cands) or 'none'}): "
                           "probe(entity, 'wikidata-find', query=...) searches other words")
-    plan = _s(lambda m: m.apply(root, body, MATCH, {"candidate": n}))
+    plan = _s(lambda m: m.apply(root, body, MATCH_ID, {"candidate": n}))
     if not plan.get("tool"):
         raise IngestError(plan.get("note") or "nothing can hold this key")
     pick = cands[n]
@@ -124,7 +129,7 @@ def answer(root: Path, entity: str, qid: str, confirm: bool = False) -> dict:
                 "would": [f"pin wikidata:{qid} to {plan['args']['collection']}/{plan['args']['record']}",
                           "then import the item's picture, if Wikidata names one, with its licence and artist"],
                 "next": "confirm with the person, then call again with confirm=true"}
-    pinned = _s(lambda m: m.perform(root, body, MATCH, plan["tool"], plan["args"],
+    pinned = _s(lambda m: m.perform(root, body, MATCH_ID, plan["tool"], plan["args"],
                                     lambda: suggestions._run_tool(root, plan["tool"], plan["args"]), by="mcp"))
     _pages_current(root)                                   # the key on the page before Portrait asks for it
     try:
@@ -136,20 +141,113 @@ def answer(root: Path, entity: str, qid: str, confirm: bool = False) -> dict:
     return out
 
 
+VERDICTS = ("accept", "reject", "leave")
+NONE_OPTION = "None of these"                            # the last option of every Wikidata question (enrich/links.py)
+
+
+def _question(root: Path, qid: str) -> dict:
+    from hydra.review import questions as Q
+    q = Q.find(root, str(qid or "").strip())
+    if q is None or q.get("kind") != "wikidata":
+        raise IngestError(f"no Wikidata question '{qid}' (the pass asks them as `ask-…` cards: open_questions does not "
+                          "list them; the task's S2 result names them)", kind="NotFound")
+    if Q.status(q) != "open":
+        raise IngestError(f"{q['id']} is {Q.status(q)} already: {Q.said(q)}")
+    return q
+
+
+def basis(root: Path, quote: str | None, source: str | None) -> str:
+    """The quote, checked word for word against the kept source's text."""
+    from hydra.api import sources as hsources
+    if not quote or not source:
+        raise IngestError("give `quote` (the sentence, word for word) and `source` (its id): the answer rests on them")
+    try:
+        hsources.existing_source(root, source)
+    except Exception as e:
+        raise IngestError(str(e)) from None
+    text = hsources.text_of(root, source)
+    if text is None:
+        raise IngestError(f"source '{source}' keeps no text to check the quote against: give a source read with read_source")
+    bad = hsources.quote_problem(quote, [text])
+    if bad:
+        raise IngestError(f"the quote is {bad}: copy it from read_source")
+    return f"The source ({source}) says: “{' '.join(quote.split())}”"
+
+
+def decide(root: Path, id: str, verdict: str | None = None, qid: str | None = None, quote: str | None = None,
+           source: str | None = None, note: str | None = None, confirm: bool = False, answer=None) -> dict:
+    """An agent's answer to one Wikidata question the pass asked (`ask-…`, kind wikidata), when the task authorizes it.
+    No verdict: the question, its candidates as Wikidata gave them and what the archive says. `accept` a candidate
+    (the card's own pin runs), `reject` them all (the card says "None of these" and Match is not offered again), or
+    `leave` it open. Accept and reject keep their basis with the answer: the candidates' facts beside the quote.
+    `answer(args, confirm)` is the `answer_question` operation, run as the session's agent."""
+    q = _question(root, id)
+    rid = (q.get("records") or [None])[0]
+    if not rid:
+        raise IngestError(f"{q['id']} names no record, so its entry cannot be found")
+    hit = core.resolve_entity(root, rid)
+    page = _s(lambda m: m._ctx(root)["pages"].get(hit.body)) or {}
+    kept = _s(lambda m: m._read_probe(root, MATCH, hit.body)) or {}
+    cands = [{"qid": c["qid"], "label": c.get("label"), "description": c.get("description"), "also": c.get("also") or []}
+             for c in (kept.get("mapped") or {}).get("candidates") or ()]
+    shown = {"id": q["id"], "question": q["question"], "entity": page.get("title") or rid, "record": rid,
+             "archive_says": _facts(root, page) if page else {}, "candidates": cands, "options": q.get("options") or []}
+    v = str(verdict or "").strip().lower()
+    if not v:
+        return {**shown, "next": "read the entry's kept sentences (read_source), then wikidata_decide(id, verdict=accept "
+                                 "with qid, reject or leave, quote, source)"}
+    if v not in VERDICTS:
+        raise IngestError(f"verdict is one of {', '.join(VERDICTS)}")
+    if v == "leave":
+        if not (note or "").strip():
+            raise IngestError("say in `note` how the evidence is split")
+        return {"id": q["id"], "entity": shown["entity"], "left": True, "why": note.strip(),
+                "note": "nothing is written: the question waits for the person"}
+    said = basis(root, quote, source)
+    fact = lambda c: f"{c.get('label')} ({c['qid']})" + (f": {c['description']}" if c.get("description") else "")
+    if v == "accept":
+        want = str(qid or "").strip().upper()
+        pick = next((c for c in cands if str(c["qid"]).upper() == want), None)
+        option = next((o for o in q.get("options") or () if f"({want})" in o), None) if want else None
+        if not want or option is None:
+            raise IngestError(f"give `qid`, one of this question's candidates ({', '.join(c['qid'] for c in cands) or 'none kept'})")
+        text = f"Accepted {fact(pick) if pick else option}. {said}"
+        choice = option
+    else:
+        if NONE_OPTION not in (q.get("options") or ()):
+            raise IngestError(f"{q['id']} offers no '{NONE_OPTION}'")
+        text = "Rejected every candidate: " + "; ".join(fact(c) for c in cands) + f". {said}"
+        choice = NONE_OPTION
+    if (note or "").strip():
+        text += f" {note.strip()}"
+    args = {"id": q["id"], "choice": choice, "text": text[:2000]}
+    if not confirm:
+        return {**shown, "verdict": v, "would": {"answer": args, **({"then": "Match is not offered again for this entry"}
+                                                                   if v == "reject" else {})},
+                "next": "call again with confirm=true (the task authorizes it, or the person agreed)"}
+    if answer is None:
+        raise IngestError("no way to record the answer in this session")
+    out = {"id": q["id"], "entity": shown["entity"], "verdict": v, "answer": answer(args, True)}
+    if v == "reject":
+        out["dismissed"] = _s(lambda m: m.dismiss(root, hit.body, MATCH_ID))
+    workflows.hook_log(root, f"wikidata: {shown['entity']}: {v}" + (f" {qid}" if v == "accept" else ""))
+    return out
+
+
 def _portrait(root: Path, body: str) -> dict:
     """After a confirmed match: the item's picture (P18) imported with its licence, when there is one. Never shown."""
     try:
-        found = _s(lambda m: [s for s in m.suggestions(root, body) if s["id"] == PORTRAIT])
+        found = _s(lambda m: [s for s in m.suggestions(root, body) if s["id"] == PORTRAIT_ID])
         if not found:
             return {"imported": False, "why": "the entry already has a picture, or is not a kind that takes one"}
         got = _s(lambda m: m.probe(root, body, PORTRAIT))
         mapped = got.get("mapped") or {}
         if not mapped.get("file"):
             return {"imported": False, "why": "Wikidata names no image for this item"}
-        plan = _s(lambda m: m.apply(root, body, PORTRAIT, {}))
+        plan = _s(lambda m: m.apply(root, body, PORTRAIT_ID, {}))
         if not plan.get("tool"):
             return {"imported": False, "why": plan.get("note")}
-        _s(lambda m: m.perform(root, body, PORTRAIT, plan["tool"], plan["args"],
+        _s(lambda m: m.perform(root, body, PORTRAIT_ID, plan["tool"], plan["args"],
                                lambda: suggestions._run_tool(root, plan["tool"], plan["args"]), by="mcp"))
         return {"imported": True, "file": mapped["file"], "licence": mapped.get("licence"), "artist": mapped.get("artist"),
                 "commons": mapped.get("commons")}
@@ -164,7 +262,7 @@ def status(root: Path) -> dict:
         ctx = m._ctx(root)
         own = [p for p in ctx["pages"].values() if m._record_id(p)]
         matched = [p for p in own if m._qid(p)]
-        refused = [p for p in own if not m._qid(p) and MATCH in m.dismissed(root, p["body"])]
+        refused = [p for p in own if not m._qid(p) and MATCH_ID in m.dismissed(root, p["body"])]
         return {"entries": len(own), "matched": len(matched), "answered_none": len(refused)}
     out = _s(go)
     out["open"] = len(_open(root))

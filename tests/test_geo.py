@@ -1,7 +1,8 @@
 """The geo tools as an agent uses them: save research records, say where they are, ask, and correct."""
 import pytest
 
-from hydra.archive import history, resources
+from hydra.archive import resources
+from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import core, geo, guidelines
 
@@ -164,7 +165,7 @@ def test_draw_feature_previews_then_writes_a_feature_and_a_geolink(archive):
 def test_draw_feature_makes_a_new_entry_and_says_what_it_cannot_keep(archive):
     line = {"type": "LineString", "coordinates": [[-1.40, 51.86], [-1.36, 51.89]]}
     done = geo.draw_feature(archive, line, "pipeline", new={"name": "Test-only Pipeline"}, confirm=True)
-    assert done["entity"]["schema"] == "Asset" and done["written"] == 2
+    assert done["entity"]["schema"] == "RealEstate" and done["written"] == 2       # road and pipeline archetypes are RealEstate (CZ227)
     with pytest.raises(core.IngestError, match="draw a point"):
         geo.draw_feature(archive, line, "embassy", entity="Plaza Hotel")
     with pytest.raises(core.IngestError, match="say what is drawn"):
@@ -196,17 +197,3 @@ def test_resolve_candidates_say_their_region_and_country():
         "Newark · California · United States"
     assert bind._where(Reg(), {"name": "Newark", "level": "settlement"}) == "Newark"
 
-
-def test_edit_siting_is_the_old_name_of_edit_geolink(archive):
-    import asyncio
-    from hydra_mcp import server
-    geo.site(archive, [{"entity": "Glympton Park", "role": "building", "location": {"point": [-1.381, 51.875]},
-                        "name": "Glympton House"}], confirm=True)
-    link = next(s for s in geo.geo_locate(archive, "Glympton Park")["geolinks"] if s["role"] == "building")
-    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    assert "edit_geolink" in tools and tools["edit_siting"].description == "Old name of edit_geolink; use edit_geolink."
-    assert "siting" in tools["edit_siting"].inputSchema["properties"] and "geolink" in tools["edit_geolink"].inputSchema["properties"]
-    pre = server.edit_siting(link["records"][0], {"role": "entrance"}, archive=str(archive))
-    assert pre["next"] and pre["after"]["role"] == ["entrance"]
-    done = server.edit_siting(link["records"][0], {"role": "entrance"}, confirm=True, archive=str(archive))
-    assert done["written"] and "entrance" in {s["role"] for s in geo.geo_locate(archive, "Glympton Park")["geolinks"]}

@@ -15,7 +15,7 @@ from hydra_mcp import core, server, toolsets
 CORE = (
     "guide workflows details tasks task task_new task_checkout task_step task_add task_verify task_release task_close "
     "contexts context_checkout create_archive describe_schema properties check check_records save preview get_records "
-    "amend_records find_entities explain_entity read_file source_profile source_outline source_names read_source sources cite labelling_guidelines vocabularies "
+    "amend_records ask_person find_entities explain_entity read_file source_profile source_outline source_names read_source source_note save_source_note sources cite labelling_guidelines vocabularies "
     "keys collections collection_create recipe paths toolsets toolset_enable toolset_disable tool_on tool_off extra_fields field_assign").split()
 WORKFLOW_DIR = Path(hydra.__file__).parent / "workflows"
 
@@ -154,7 +154,7 @@ def test_a_call_to_an_off_tool_says_which_set(arch):
 
 
 def test_task_checkout_enables_the_sets_its_route_needs(arch):
-    made = server.task_new("Place it", workflow="places", confirm=True, archive=str(arch))
+    made = server.task_new("Look at it", workflow="geo-analysis", confirm=True, archive=str(arch))
     toolsets.apply(server.mcp, "core")
     assert "geo_resolve" not in on()
     out = server.task_checkout(made["id"], archive=str(arch))

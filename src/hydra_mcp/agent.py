@@ -19,8 +19,10 @@ from hydra.build import run as build
 from hydra.records import entities
 from hydra.sources import citations as hcite, pagelabels
 from hydra.schema import loader as schema, keys as hkeys, dates
-from hydra.archive import history, layout, resources
-from hydra.api.records import _RID, _about, _diff, amend_records  # noqa: F401  (moved: plans/imports.md I2b)
+from hydra.archive import layout, resources
+from hydra.archive.history import store as history, read, branches, saves
+from hydra.api.recordcheck import _RID, _about, _diff  # noqa: F401  (moved: plans/imports.md I2b)
+from hydra.api.records import amend_records  # noqa: F401
 from hydra.api.answers import _evidence, _evidence_file, _keep_evidence, answer  # noqa: F401  (moved: plans/imports.md I2c)
 from hydra.api.sources import quote_problem, short_quote
 from hydra.api.edits import _WIKI_LINE, _pin_key, _read_collection, _write_collection, pin_upstream, swap_source  # noqa: F401
@@ -32,9 +34,8 @@ from hydra.cli import node, todo, export as hexport
 from hydra.review import cutoffs, ids
 from hydra.shape import rules
 from hydra.universe import hid, layer, build as ubuild
-from hydra.wiki.views import timelineview
 from hydra.wiki.pages import reviewqueue
-from hydra.wiki.look import symbology as sym
+from hydra.wiki.look import symbology as sym, symrules
 
 QUESTION_KINDS = ("merges", "references", "placements", "stale", "contradictions", "verdicts")
 
@@ -101,9 +102,11 @@ def explain_entity(root: Path, ref: str) -> dict:
     review = [{"id": r["id"], "rel": r["rel"], "status": r.get("status"), "criteria": r.get("criteria")}
               for r in resources.read_jsonl(root / layout.IDENTICAL_JSONL) + resources.read_jsonl(root / layout.LEDGER_JSONL)
               if ids & {r.get("a"), r.get("b"), r.get("sub"), r.get("sup"), r.get("record")}]
-    return {"id": nid, "caption": n.get("caption"), "schema": n.get("schema"), "h": core._h_of(root, nid),
+    h = core._h_of(root, nid)
+    changes = entities.catalog(root).changes(hid.body(h)) if h and layer.is_universe(root) else []
+    return {"id": nid, "caption": n.get("caption"), "schema": n.get("schema"), "h": h,
             "collections": sorted({r["collection"] for r in rows if r.get("collection")}),
-            "records": sorted(ids), "values": values, "documents": docs, "review": review}
+            "records": sorted(ids), "values": values, "documents": docs, "review": review, "changes": changes}
 
 
 def _node_of_entity(root: Path, nodes: dict, ref: str) -> str:
@@ -204,7 +207,7 @@ def decisions(root: Path, kind: str | None = None, offset: int = 0, limit: int =
 
 def symbology(root: Path) -> dict:
     """The Symbology page as data, without its pictures: each entry type's icon, each badge's, each position's
-    (a hints.yaml rule), each link type's colour, every image rule and what it reached, and the icons to pick from."""
+    (a hints.yaml rule), every image rule and what it reached, and the icons to pick from."""
     m = sym.model(pipeline._wiki(root))
     return {
         "types": [{"key": t["key"], "label": t["label"], "entries": t["n"], "icon": t["icon"], "set": t["set"]}
@@ -213,51 +216,40 @@ def symbology(root: Path) -> dict:
                     "examples": b["examples"]} for b in m["badges"]],
         "positions": [{"key": p["key"], "depth": p["depth"], "held": p["n"], "outside": p["outside"],
                        "icon_rule": p["rule"]} for p in m["positions"]],
-        "links": [{"key": x["key"], "count": x["n"], "colour": x["colour"], "timeline_mark": x["mark"]} for x in m["links"]],
-        "link_types": m["linkTypes"],
         "image_rules": [{"rule": r["i"], "match": r["match"], "set": r["set"], "reached": r["n"]} for r in m["rules"]],
         "icons": [{"token": t, "own": x["own"]} for t, x in m["library"].items()],
         "kinds": {"type-icon": "an entry type's icon (wiki.yaml icons:)",
                   "badge-icon": "a badge rule's icon (wiki.yaml badge_rules:)",
-                  "position-icon": "a position's picture (a hints.yaml rule)",
-                  "link-colour": "a link type's colour, #rrggbb (wiki.yaml link_colours:)",
-                  "link-mark": "what the Timeline draws for a link type with a start and no end: start (a diamond at the "
-                               "start), fades (a post: a bar fading out, with a ? cap) or runs (a bar to today) "
-                               "(wiki.yaml timeline_marks:)"},
+                  "position-icon": "a position's picture (a hints.yaml rule)"},
     }
 
 
+SYMBOLOGY_KINDS = {"type-icon": "types", "badge-icon": "badges", "position-icon": "hints"}      # the rule file (symrules.FILES) each kind sets the icon of
+
+
 def set_symbology(root: Path, kind: str, key: str, value: str = "", confirm: bool = False) -> dict:
-    """One symbology choice (the Symbology page's Set): `kind` one of hydra.wiki.look.symbology.KINDS, `key` the type,
-    badge, position or link type, `value` an icon token, a #rrggbb colour, or a Timeline mark (start, fades, runs)
-    ("" puts the default back)."""
-    if kind not in sym.KINDS:
-        raise IngestError(f"kind is one of {', '.join(sym.KINDS)}")
+    """One symbology choice (the Symbology page's icon): `kind` one of SYMBOLOGY_KINDS, `key` the type,
+    badge or position, `value` an icon token ("" puts the default back)."""
+    if kind not in SYMBOLOGY_KINDS:
+        raise IngestError(f"kind is one of {', '.join(SYMBOLOGY_KINDS)}")
     if not isinstance(key, str) or not key:
-        raise IngestError("say which type, badge, position or link type: `key`")
+        raise IngestError("say which type, badge or position: `key`")
     value = value or ""
-    if kind == "link-colour":
-        if value and not sym.COLOUR.fullmatch(value):
-            raise IngestError("a colour is written #rrggbb")
-    elif kind == "link-mark":
-        if value and value not in timelineview.NO_END:
-            raise IngestError(f"a Timeline mark is one of: {', '.join(timelineview.NO_END)}")
-    elif value and value not in sym.library(root):
+    if value and value not in sym.library(root):
         raise IngestError(f"no icon '{value}'; `symbology` lists the icons there are")
     if kind == "position-icon" and not value:
         raise IngestError("a position's icon is a hints.yaml rule: remove it there")
     now = symbology(root)
     table = {"type-icon": ("types", "icon"), "badge-icon": ("badges", "icon"),
-             "position-icon": ("positions", "icon_rule"), "link-colour": ("links", "colour"),
-             "link-mark": ("links", "timeline_mark")}[kind]
+             "position-icon": ("positions", "icon_rule")}[kind]
     known = {x["key"]: x[table[1]] for x in now[table[0]]}
     out = {"kind": kind, "key": key, "now": known.get(key), "to": value or "(default)"}
-    if key not in known and not (kind in ("link-colour", "link-mark") and key in now["link_types"]):
+    if key not in known:
         out["warning"] = f"no {table[0][:-1]} '{key}' in this archive's pages; the choice is kept but marks nothing yet"
     if not confirm:
         return {**out, "next": "confirm with the person, then call again with confirm=true"}
     try:
-        said = sym.set_(root, kind, key, value, who=AGENT)
+        said = symrules.set_(root, SYMBOLOGY_KINDS[kind], key, "icon", value or None, who=AGENT)
     except (ValueError, SystemExit) as e:
         raise IngestError(str(e.code if isinstance(e, SystemExit) else e).removeprefix("hydra: ")) from None
     workflows.hook_log(root, f"set_symbology {kind} {key}={value}")
@@ -311,7 +303,8 @@ def _summary(root: Path) -> dict:
 # what a reader of a source is told about it: the key `cite` takes -> the property of the source document
 SOURCE_FIELDS = {"title": "title", "author": "author", "publisher": "publisher", "published": "publishedAt",
                  "url": "sourceUrl", "summary": "summary", "language": "language", "keywords": "keywords",
-                 "duration": "duration", "pictured": "pictured", "call_number": "accessNumber"}
+                 "duration": "duration", "pictured": "pictured", "call_number": "accessNumber",
+                 "kind": "sourceKind"}   # one key of the archive's source-kind vocabulary (rules/sourcekinds.yaml)
 SOURCE_LIMIT = {"summary": 1500, "title": 300}
 
 
@@ -534,7 +527,7 @@ def history_log(root: Path, limit: int = 20) -> list[dict]:
 
 
 def history_diff(root: Path, a: str = "HEAD", b: str | None = None) -> list[dict]:
-    rows = history.diff(root, a, b)
+    rows = read.diff(root, a, b)
     for r in rows:                                     # long id lists cut, counts kept
         for k in ("records", "decisions", "hs"):
             if k in r:
@@ -550,25 +543,25 @@ def history_snapshot(root: Path, message: str) -> dict:
 def save_changes(root: Path, message: str, description: str = "", confirm: bool = False) -> dict:
     """A history *save*: one named change covering every step since the last save (call it at the end of a task,
     so the work reads as one change). Previews what it would cover; `confirm` writes it."""
-    pending = history.since_last_save(root)
+    pending = saves.since_last_save(root)
     out = {"message": message, "steps": len(pending["steps"]), "covers": pending["summary"],
            "entities": [{k: e[k] for k in ("collection", "id", "name", "change")} for e in pending["entities"][:40]],
            "sources": pending["sources"][:40]}
     if not confirm:
         return {**out, "next": "confirm with the person, then call again with confirm=true"}
-    return {**out, "saved": history.save(root, message, description, who=AGENT)}
+    return {**out, "saved": saves.save(root, message, description, who=AGENT)}
 
 
 def history_restore(root: Path, ref: str, paths: list[str] | None = None, confirm: bool = False) -> dict:
     sid = history.resolve(root, ref)
-    diff = history.diff(root, sid)
+    diff = read.diff(root, sid)
     wanted = [p for p in (paths or [])]
     touched = [d["path"] for d in diff if not wanted or any(d["path"] == w or d["path"].startswith(w.rstrip("/") + "/")
                                                             for w in wanted)]
     out = {"to": sid, "files": touched}
     if not confirm:
         return {**out, "next": "confirm with the person, then call again with confirm=true"}
-    changed, new = history.restore(root, sid, paths or None, message=f"hydra-mcp restore to {sid[:12]}", who=AGENT)
+    changed, new = branches.restore(root, sid, paths or None, message=f"hydra-mcp restore to {sid[:12]}", who=AGENT)
     rep = _rebuild(root) if changed else None
     if changed:
         workflows.hook_log(root, f"history_restore {sid[:12]}")

@@ -24,8 +24,9 @@ def upgrade(root: Path, confirm: bool = False) -> dict:
         return {"changes": [], "written": False, "note": lines[0] if lines else "nothing to do"}
     if not confirm:
         return {"changes": steps, "written": False, "next": NEXT}
-    build.build_archive(root)
-    ubuild.build(root)
+    if not any(l.startswith("Built again") for l in lines):     # a move to a new format builds itself
+        build.build_archive(root)
+        ubuild.build(root)
     workflows.hook_log(root, f"upgrade: {len(steps)} change(s)")
     return {"changes": steps, "written": True, "result": lines, "note": "rebuilt; the wiki shows the change after wiki_serve reloads"}
 

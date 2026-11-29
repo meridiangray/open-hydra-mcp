@@ -49,14 +49,14 @@ def geo_locate(entity: str, as_of: str | None = None, archive: str | None = None
 
 @tool()
 def geo_aspects(entity: str, archive: str | None = None) -> dict:
-    """The places of one entry (H, key, record id or title), one per aspect the Atlas card shows: `home` (whose
-    post it is), `posting` (the host country), `seat` (the building), `jurisdiction` (a region, then a district),
-    or a person's born, residence, died. Each aspect says its `state` (filled, derived from the entry's country,
-    or empty), `fills` (the place, its register `key`, `level`, the geo link `record`, whether it is `primary`) and,
-    for an empty one, `candidates` the register offers (from the entry's title, at most three, a region before a
-    district). Then assign one aspect at a time the way the person does in the Atlas: `site` with `role` and
-    `{"register": key}` (a new place the person clicks is `{"point": [lon, lat]}`, never a box), `edit_geolink`
-    to change or remove one, `set_primary` to choose the main place. Names are matched on this machine only."""
+    """The places of one entry (H, key, record id or title), one per aspect the Atlas card shows: `home`, `posting`
+    (host country), `seat`, `jurisdiction`, or a person's born, residence, died. Each says its `state` (filled,
+    derived from the entry's country, or empty), `fills` (place, register `key`, `level`, geo link `record`,
+    `primary`) and, if empty, up to three register `candidates` from the entry's title. `kinds` lists the GeoLink
+    kinds (office, home, port, vessel, plane...): their roles, shapes, the archetype drawn and what each needs (a
+    vessel or plane a date; an undrawn place a kept source and quote). Assign one aspect at a time as in the Atlas:
+    `site` with `role` (and `kind`) and `{"register": key}` or `{"point": [lon, lat]}`, never a box; `edit_geolink`
+    to change or remove; `set_primary` for the main place. Names are matched on this machine only."""
     return _run(lambda: geo.geo_aspects(core.open_archive(archive), entity))
 
 
@@ -86,17 +86,15 @@ def geo_measure(a: str | list | dict, b: str | list | dict | None = None, archiv
 
 @tool()
 def geo_resolve(point: list | None = None, entity: str | None = None, name: str | None = None, scope: str | None = None,
-                level: str | None = None, archive: str | None = None) -> dict:
-    """Which real places hold a point, or which a name may be, from boundary and town data kept on this
-    machine (nothing is sent anywhere). `point` [lon, lat] (or `entity`: its own centre): the chain holding
-    it, coarsest first: country (adm0), region (adm1), district (adm2), then the town whose reach covers it
-    (level `settlement`), each with its `key` (iso3166:SA-01, geoboundaries:…, geonames:…) and, when the
-    archive already has it, the Place (`place`). `name`: at most three candidates with scores; anything
-    finer than a country only inside `scope`, a key of a country, region or district (an entity's country
-    is used when `entity` is given); `level` narrows (adm0, adm1, adm2, settlement). A city and the region
-    of the same name are different places: say which the source means. Then `site` with
-    {"register": key}."""
-    return _run(lambda: geo.geo_resolve(core.open_archive(archive), point, entity, name, scope, level))
+                level: str | None = None, context: dict | None = None, archive: str | None = None) -> dict:
+    """Which real places hold a point, or which a name may be, from data on this machine. `point` [lon, lat]
+    (or `entity`): the chain holding it, country, region, district, town, each with its `key` and any Place
+    the archive has. `name`: up to three candidates; finer than a country only inside `scope` (a country,
+    region or district key); `level` narrows (adm0, adm1, adm2, settlement). `context` {quote, source, near,
+    country}: what the document says around the name; each candidate gets `fit` and `why`, and the result says
+    `pick` (the key that clearly fits) or `ask: true` (none does: make no link, ask the person). Then `site`
+    with {"register": key}; its preview warns (`geo.outlier`) when the place sits alone against its source."""
+    return _run(lambda: geo.geo_resolve(core.open_archive(archive), point, entity, name, scope, level, context))
 
 
 @tool()
@@ -122,12 +120,6 @@ def edit_geolink(geolink: str, changes: dict, confirm: bool = False, archive: st
     "endDate": … ("" clears), "entity": …, "location": … (any entity), "notes": …} or {"remove": true}.
     Preview; call again with confirm=true once the person agrees."""
     return _run(lambda: geo.edit_geolink(core.open_archive(archive), geolink, changes, confirm))
-
-
-@tool()
-def edit_siting(siting: str, changes: dict, confirm: bool = False, archive: str | None = None) -> dict:
-    """Old name of edit_geolink; use edit_geolink."""
-    return edit_geolink(siting, changes, confirm, archive)
 
 
 @tool()

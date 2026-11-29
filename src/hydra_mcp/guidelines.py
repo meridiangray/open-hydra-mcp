@@ -72,7 +72,7 @@ Records are FollowTheMoney JSON, a list of objects, every value a list of string
   exactly as the text writes the key: `"upstream": ["wikidata:Q57340"]`. Records holding one key are
   one entity, so only write a key the text states for this entity. Use the namespaces listed below;
   an id the text gives in an FtM property (`wikidataId`, `leiCode`) counts as that key too.
-- Never put a disambiguator in a name ("Saud bin Abdulaziz (son of ...)", "Bazza #2"): write the
+- Never put a disambiguator in a name ("Omar Kell (son of ...)", "Bazza #2"): write the
   name as the text does. Two people with one name are two records; their ids keep them apart, and
   the wiki tells them apart by their dates and parents.
 - Pick the most specific type the text supports: Company for a business, PublicBody for a state or

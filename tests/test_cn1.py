@@ -216,3 +216,27 @@ def test_find_entities_takes_name_for_query(saved):
     b = call("find_entities", {"name": "Dana Hale", "archive": str(archive)})
     assert a == b and a["count"] >= 1
     assert text_of_call("find_entities", {"archive": str(archive)})["error"]
+
+
+def test_read_source_by_page_gives_the_numbered_pages_the_engine_uses(saved):
+    """`page` / `pages` return the page-flow engine's pages (hydra.sources.pagesplit), labelled, with `reach` neighbours."""
+    from hydra.api import files
+    archive, sid, _ = saved
+    got = call("read_source", {"source": sid, "page": 2, "reach": 0, "archive": str(archive)})
+    ranges = sources.read(archive, sid)["page_ranges"]
+    text = sources.read(archive, sid)["text"]
+    assert got["pages"] == [2] and got["text"] == "=== page 2 ===\n" + text[ranges[1]["start"]:ranges[1]["end"]]
+    both = call("read_source", {"source": sid, "pages": "1-2", "reach": 0, "archive": str(archive)})
+    assert both["pages"] == [1, 2] and not both["parted"] and both["text"].startswith("=== page 1 ===")
+    near = call("read_source", {"source": sid, "page": 1, "archive": str(archive)})            # default reach: one page each side
+    assert near["pages"] == [1, 2] and "=== page 2 (context) ===" in near["text"]
+    assert call("read_source", {"source": sid, "archive": str(archive)})["page_ranges"]        # offset reading is unchanged
+
+
+def test_describe_schema_returns_the_shape_card(archive):
+    out = call("describe_schema", {"schema": "Ownership", "archive": str(archive)})
+    assert out["properties"] and out["card"].startswith("Fields:")
+    assert "- Ownership: owner (" in out["card"] and "- Asset:" in out["card"]
+    several = call("describe_schema", {"types": ["Person", "Company"], "archive": str(archive)})
+    assert "- Membership:" in several["card"] and "entities" in several
+    assert "card" not in call("describe_schema", {"archive": str(archive)})
