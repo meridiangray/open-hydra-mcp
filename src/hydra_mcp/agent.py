@@ -1,9 +1,8 @@
 """agent.py — the tools that close the loop after `save`: see what the build asks,
 answer it, correct a record, pin identity, shape the ladder, and look back.
 
-Every tool that writes takes a history snapshot (author `agent:hydra-mcp`), so
-`history_log` shows what the agent did and `history_restore` undoes it. A tool
-that decides something for the person (an answer, a pin, a ladder, a restore)
+The archive's history is git: `save_changes` commits the work (author `agent:hydra-mcp`) and `history_log`
+shows the commits. A tool that decides something for the person (an answer, a pin, a ladder)
 previews unless `confirm=true`, which the model passes only once the person agrees.
 """
 from __future__ import annotations
@@ -20,7 +19,7 @@ from hydra.records import entities
 from hydra.sources import citations as hcite, pagelabels
 from hydra.schema import loader as schema, keys as hkeys, dates
 from hydra.archive import layout, resources
-from hydra.archive.history import store as history, read, branches, saves
+from hydra.archive import vcs, vcsread
 from hydra.api.recordcheck import _RID, _about, _diff  # noqa: F401  (moved: plans/imports.md I2b)
 from hydra.api.records import amend_records  # noqa: F401
 from hydra.api.answers import _evidence, _evidence_file, _keep_evidence, answer  # noqa: F401  (moved: plans/imports.md I2c)
@@ -42,10 +41,6 @@ QUESTION_KINDS = ("merges", "references", "placements", "stale", "contradictions
 
 def _rebuild(root: Path) -> str:
     return build.report(root, build.build_archive(root), verb="Rebuilt")
-
-
-def _snap(root: Path, message: str) -> str | None:
-    return history.auto(root, f"hydra-mcp {message}", who=AGENT)
 
 
 # ---- finding -------------------------------------------------------------------------
@@ -270,9 +265,13 @@ def preview(root: Path, records: list[dict], collection: str = "preview", link_b
     with tempfile.TemporaryDirectory(prefix="hydra-preview-") as tmp:
         copy = Path(tmp) / "a"
         shutil.copytree(root, copy, ignore=shutil.ignore_patterns("history", "cache", "parsed", ".parsed"))
-        before = _summary(copy)
-        (copy / layout.COLLECTIONS_DIR / f"{collection}.json").write_text(json.dumps(report["records"]), encoding="utf-8")
-        after = _summary(copy)
+        try:
+            before = _summary(copy)
+            (copy / layout.COLLECTIONS_DIR / f"{collection}.json").write_text(json.dumps(report["records"]), encoding="utf-8")
+            after = _summary(copy)
+        except (Exception, SystemExit) as e:             # a build that fails is a failed preview, never "nothing happens"
+            return {"ok": False, "errors": [f"the build failed on a copy with this batch: {e.code if isinstance(e, SystemExit) else e}"],
+                    "warnings": report["warnings"]}
     new = {k: v for k, v in after["entities"].items() if k not in before["entities"]}
     merged_in = sorted(after["merged"] - before["merged"])
     return {"ok": True, "entities": {"before": len(before["entities"]), "after": len(after["entities"]),
@@ -286,7 +285,7 @@ def preview(root: Path, records: list[dict], collection: str = "preview", link_b
 def _summary(root: Path) -> dict:
     try:
         cap = hexport.compile_(root)
-    except Exception:                                   # nothing to build yet
+    except build.NothingToBuild:                        # no collections yet: an empty "before"
         return {"entities": {}, "merged": set(), "open": 0}
     r = cap["resolved"]
     groups = {}
@@ -394,8 +393,8 @@ def cite(root: Path, citations: list[dict] | None = None, confirm: bool = False,
             if short_quote(q):
                 warnings.append(f"{r['record']} ({sid}): quote '{q[:90]}' {short_quote(q)}")
             if not (r.get("pdfPages") or "").strip():
-                found = src.pages_of_quote(t, src.page_ranges_of(root, sid), q)
-                if found:                                         # the quote's own page of the kept PDF (not the printed one)
+                found = (src.index(root, sid).locate(q) or {}).get("span") if src.page_ranges_of(root, sid) else None
+                if found:                                       # the quote's own page of the kept PDF (not the printed one)
                     r["pdfPages"] = found
         if not (r.get("pages") or r.get("pdfPages")):
             continue
@@ -429,9 +428,7 @@ def cite(root: Path, citations: list[dict] | None = None, confirm: bool = False,
     for r in rows:
         workflows.hook_source(root, r["source"])
     workflows.hook_log(root, f"cite: {n} citation(s)")
-    what = (f"cited {n} record{'s' if n != 1 else ''} to their pages" if n else "described sources") + (
-        f", described {len(described)} source{'s' if len(described) != 1 else ''}" if n and described else "")
-    return {**out, "written": n, "snapshot": _snap(root, what),
+    return {**out, "written": n,
             "note": "the wiki shows them once its pages are rebuilt (wiki_serve)"}
 
 
@@ -476,8 +473,7 @@ def set_positions(root: Path, positions: dict, confirm: bool = False) -> dict:
                  + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     rep = _rebuild(root)
     workflows.hook_log(root, f"set_positions: {len(positions)} positions")
-    return {**out, "written": p.relative_to(root).as_posix(), "build": rep,
-            "snapshot": _snap(root, f"set_positions: {len(positions)} positions")}
+    return {**out, "written": p.relative_to(root).as_posix(), "build": rep}
 
 
 def _all_records(root: Path) -> list[dict]:
@@ -507,14 +503,13 @@ def link_images(root: Path, images: list[dict], confirm: bool = False) -> dict:
             if item.get("entity"):                     # one entry, strictly: a shared title is refused with its Hs
                 match = {"record": records_of(root, item["entity"])}
             done.append(core.link_image(root, item.get("image", ""), item.get("kind", ""), match, confirm,
-                                        item.get("credit"), step=False))
+                                        item.get("credit")))
         except IngestError as e:
             problems.append({"item": i, "image": item.get("image"), "error": str(e)})
     out = {"images": len(done), "problems": problems,
            "added": sum(1 for d in done if d.get("added"))}
     if confirm and out["added"]:
         workflows.hook_log(root, f"link_images: {out['added']} rule(s)")
-        out["snapshot"] = _snap(root, f"link_images: {out['added']} rule(s)")
     elif not confirm:
         out["next"] = "confirm with the person, then call again with confirm=true"
     return out
@@ -523,46 +518,25 @@ def link_images(root: Path, images: list[dict], confirm: bool = False) -> dict:
 # ---- history -------------------------------------------------------------------------
 
 def history_log(root: Path, limit: int = 20) -> list[dict]:
-    return [{k: v for k, v in s.items() if k != "files"} for s in history.log(root, None, limit)]
+    return vcsread.log(root, "HEAD", limit)
 
 
-def history_diff(root: Path, a: str = "HEAD", b: str | None = None) -> list[dict]:
-    rows = read.diff(root, a, b)
-    for r in rows:                                     # long id lists cut, counts kept
-        for k in ("records", "decisions", "hs"):
-            if k in r:
-                r[k] = {x: (ids[:20] + [f"... {len(ids) - 20} more"] if len(ids) > 20 else ids) for x, ids in r[k].items()}
-    return rows
-
-
-def history_snapshot(root: Path, message: str) -> dict:
-    sid = history.snapshot(root, message, who=AGENT)
-    return {"snapshot": sid, "note": None if sid else "nothing changed since the last snapshot"}
+def history_diff(root: Path, a: str | None = None, b: str | None = None) -> dict:
+    """What commit `b` (default HEAD) did against `a` (default b's parent)."""
+    top = vcsread.log(root, b or "HEAD", 1)
+    if not top:
+        raise IngestError(f"no commit '{b or 'HEAD'}'")
+    base = vcsread.log(root, a, 1) if a else [{"sha": (top[0]["parents"] or [None])[0]}]
+    if not base:
+        raise IngestError(f"no commit '{a}'")
+    return vcsread.describe(root, base[0]["sha"], top[0]["sha"])
 
 
 def save_changes(root: Path, message: str, description: str = "", confirm: bool = False) -> dict:
-    """A history *save*: one named change covering every step since the last save (call it at the end of a task,
-    so the work reads as one change). Previews what it would cover; `confirm` writes it."""
-    pending = saves.since_last_save(root)
-    out = {"message": message, "steps": len(pending["steps"]), "covers": pending["summary"],
-           "entities": [{k: e[k] for k in ("collection", "id", "name", "change")} for e in pending["entities"][:40]],
-           "sources": pending["sources"][:40]}
+    """A save: one git commit of the work (call it at the end of a task, so the work reads as one change).
+    Previews the changed files; `confirm` commits."""
+    paths = vcsread.dirty(root)
+    out = {"message": message, "files": paths[:80], "changed": len(paths)}
     if not confirm:
         return {**out, "next": "confirm with the person, then call again with confirm=true"}
-    return {**out, "saved": saves.save(root, message, description, who=AGENT)}
-
-
-def history_restore(root: Path, ref: str, paths: list[str] | None = None, confirm: bool = False) -> dict:
-    sid = history.resolve(root, ref)
-    diff = read.diff(root, sid)
-    wanted = [p for p in (paths or [])]
-    touched = [d["path"] for d in diff if not wanted or any(d["path"] == w or d["path"].startswith(w.rstrip("/") + "/")
-                                                            for w in wanted)]
-    out = {"to": sid, "files": touched}
-    if not confirm:
-        return {**out, "next": "confirm with the person, then call again with confirm=true"}
-    changed, new = branches.restore(root, sid, paths or None, message=f"hydra-mcp restore to {sid[:12]}", who=AGENT)
-    rep = _rebuild(root) if changed else None
-    if changed:
-        workflows.hook_log(root, f"history_restore {sid[:12]}")
-    return {**out, "restored": changed, "snapshot": new, "build": rep}
+    return {**out, "saved": vcs.commit(root, message, kind="save", author=AGENT, body=description)}

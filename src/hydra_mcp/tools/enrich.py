@@ -322,7 +322,7 @@ def enrichment_hide_tool(entity: str, id: str, hidden: bool = True, confirm: boo
 def enrichment_delete_tool(entity: str, id: str, confirm: bool = False, archive: str | None = None) -> dict:
     """Remove exactly what one enrichment wrote: its record values or records, image file with its credit and
     rule, article section. A value another enrichment also wrote stays. The preview lists each removal; confirming
-    takes one history step (undo with `history_restore`). `id` is from `enrichments`."""
+    writes it. `id` is from `enrichments`."""
     return _run(lambda: sug.enrichment_delete(core.open_archive(archive), entity, id, confirm))
 
 
@@ -341,7 +341,7 @@ def wikidata_purge_tool(entity: str, forget_match: bool = True, confirm: bool = 
     the values Compare and Match wrote, the source documents the import created when nothing else cites them,
     the `wikidata:Q...` key pin when `forget_match` (so Match is offered again), the Wikidata probe cache,
     dismissals, ledger lines and hides. Facts an own source states, a Commons portrait and a Wikipedia lead stay.
-    The preview lists exactly what goes; confirming takes one history step (undo with `history_restore`)."""
+    The preview lists exactly what goes; confirming writes it."""
     return _run(lambda: sug.wikidata_purge(core.open_archive(archive), entity, forget_match, confirm))
 
 

@@ -2,7 +2,6 @@
 import pytest
 
 from hydra.records import articles
-from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import article, core, server
 
@@ -26,9 +25,8 @@ def test_preview_writes_nothing_then_confirm_writes(archive):
     b = h_of(archive)
     out = article.set_article_section(archive, "Test Person", "Test heading", "Test text.")
     assert out["action"] == "add" and not out["written"] and articles.load(archive, b) == []
-    n = len(history.log(archive))
     out = article.set_article_section(archive, "Test Person", "Test heading", "Test text.", confirm=True)
-    assert out["written"] and len(history.log(archive)) > n
+    assert out["written"]
     got = article.article_sections(archive, "Test Person")
     assert got["h_body"] == b and [s["heading"] for s in got["sections"]] == ["Test heading"]
     assert article.set_article_section(archive, "Test Person", "test heading", "Changed.", confirm=True)["action"] == "replace"

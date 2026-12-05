@@ -41,7 +41,7 @@ def test_wiki_serve_never_stops_another_archives_server(archive, tmp_path, monke
     monkeypatch.setattr(pipeline, "STATE", tmp_path / "state")
     pipeline.STATE.mkdir()
     pipeline._state(8099).write_text(json.dumps({"pid": 4242, "root": str(tmp_path / "other"), "port": 8099}))
-    monkeypatch.setattr(pipeline, "_alive", lambda pid: True)
+    monkeypatch.setattr(pipeline, "_ours", lambda st: True)
     killed = []
     monkeypatch.setattr(pipeline, "_kill", lambda pid: killed.append(pid))
     monkeypatch.setattr(pipeline, "_universe", lambda root: None)

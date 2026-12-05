@@ -1,11 +1,11 @@
 """The agent's loop after `save`: links by id, identity by pin, questions answered,
-records corrected, ladders set, every change in history and undoable."""
+records corrected, ladders set, saves committed to git."""
 import json
 
 import pytest
 
 from hydra.archive import layout, resources
-from hydra.archive.history import store as history
+from hydra.archive import vcs, vcsread
 from hydra.cli import main as cli
 from hydra.universe import table
 from hydra_mcp import agent, core
@@ -58,7 +58,6 @@ def test_a_known_entity_is_joined_by_its_h_not_its_name(archive, tmp_path):
     (bo,) = persons(archive, "Bo Grant")                                # one entity
     assert bo["props"]["nationality"] == ["gb"] and bo["props"]["birthDate"] == ["1960"]
     assert table.load(archive)[h[-12:]]["state"] == "p"                 # a pinned H is published
-    assert [s["author"] for s in history.log(archive)][:2] == ["agent:hydra-mcp", "agent:hydra-mcp"]
 
 
 def test_questions_are_answered_only_when_confirmed(archive, tmp_path):
@@ -70,7 +69,7 @@ def test_questions_are_answered_only_when_confirmed(archive, tmp_path):
     pre = agent.answer(archive, merge["id"], "confirm")
     assert "next" in pre and len(persons(archive, "Cy Vale")) == 2       # a preview writes nothing
     done = agent.answer(archive, merge["id"], "confirm", confirm=True)
-    assert done["snapshot"] and len(persons(archive, "Cy Vale")) == 1
+    assert len(persons(archive, "Cy Vale")) == 1
     why = agent.explain_entity(archive, persons(archive, "Cy Vale")[0]["id"])
     assert why["values"]["birthDate"]["1970"][0]["collection"] == "b"
 
@@ -87,11 +86,9 @@ def test_amend_and_undo(archive, tmp_path):
     assert out["saved"] and out["changed"] == [di["id"]] and out["removed"] == [ed["id"]]
     now = json.loads((archive / "collections/a.json").read_text(encoding="utf-8"))
     assert len(now) == 1 and now[0]["properties"]["gender"] == ["female"] and now[0]["properties"]["sources"]
-    diff = agent.history_diff(archive, "HEAD~1", "HEAD")
-    assert diff[0]["records"]["removed"] == [ed["id"]] and diff[0]["records"]["changed"] == [di["id"]]
-    assert "next" in agent.history_restore(archive, "HEAD~1")
-    agent.history_restore(archive, "HEAD~1", confirm=True)
-    assert len(json.loads((archive / "collections/a.json").read_text(encoding="utf-8"))) == 2
+    vcs.init(archive)
+    assert not hasattr(agent, "history_restore")
+    assert agent.history_log(archive)[0]["subject"] == "first commit"
 
 
 def test_a_collection_in_json_lines_is_read_and_amended_in_kind(archive, tmp_path):
@@ -122,6 +119,20 @@ def test_preview_builds_aside(archive, tmp_path):
     assert sorted(p.name for p in (archive / "collections").glob("*.json")) == sorted(p.name for p in before)
 
 
+def test_preview_reports_a_build_that_fails(archive, tmp_path, monkeypatch):
+    core.ingest(archive, [P("Person", name="Fay Nolan")], text(tmp_path, "a.txt", "Fay."), "a")
+    def boom(root):
+        raise RuntimeError("cannot compile")
+    monkeypatch.setattr(agent.hexport, "compile_", boom)
+    pre = agent.preview(archive, [P("Person", name="Gil Hart")])
+    assert pre["ok"] is False and "cannot compile" in pre["errors"][0]
+
+
+def test_preview_of_an_archive_with_nothing_built_yet_is_still_ok(archive):
+    pre = agent.preview(archive, [P("Person", name="Gil Hart")])
+    assert pre["ok"] and pre["entities"]["before"] == 0 and pre["entities"]["new"] == ["Gil Hart"]
+
+
 def test_set_positions_previews_what_it_ranks(archive, tmp_path):
     core.ingest(archive, [P("Person", name="Hal Ames"), P("Company", name="Ames Co"),
                           P("Directorship", director="Hal Ames", organization="Ames Co", role="chairman")],
@@ -130,7 +141,7 @@ def test_set_positions_previews_what_it_ranks(archive, tmp_path):
     pre = agent.set_positions(archive, ladder)
     assert pre["roles_ranked"]["Chair"] == 1 and not (archive / layout.POSITIONS).read_text(encoding="utf-8").count("Chair")
     done = agent.set_positions(archive, ladder, confirm=True)
-    assert "Chair" in (archive / layout.POSITIONS).read_text(encoding="utf-8") and done["snapshot"]
+    assert "Chair" in (archive / layout.POSITIONS).read_text(encoding="utf-8")
 
 
 def test_decisions_list_what_was_answered_and_clear_takes_it_back(archive, tmp_path):
@@ -167,18 +178,23 @@ def test_symbology_reads_and_sets_a_type_icon_only_when_confirmed(archive, tmp_p
     done = agent.set_symbology(archive, "type-icon", "Person", token, confirm=True)
     assert "icons" in done["written"]
     assert next(x for x in agent.symbology(archive)["types"] if x["key"] == "Person")["icon"]
-    assert history.log(archive)[0]["author"] == "agent:hydra-mcp"
 
 
-def test_save_changes_previews_then_saves(archive, tmp_path):
+def test_save_changes_previews_then_commits_and_history_reads_git(archive, tmp_path):
+    vcs.init(archive)
     core.ingest(archive, [P("Person", name="Di Moss")], text(tmp_path, "s.txt", "Di Moss."), "a")
     prev = agent.save_changes(archive, "Add Di Moss")
-    assert "next" in prev and prev["steps"] >= 1 and any(e["name"] == "Di Moss" for e in prev["entities"])
-    from hydra.archive.history import store as history, saves
-    assert saves.last_save(archive) is None
+    assert "next" in prev and prev["changed"] >= 1 and any(p.startswith("collections/") for p in prev["files"])
+    assert len(vcsread.log(archive)) == 1                                  # a preview commits nothing
     done = agent.save_changes(archive, "Add Di Moss", "from s.txt", confirm=True)
-    s = history.snap(archive, done["saved"])
-    assert s["kind"] == "save" and s["author"].startswith("agent:hydra-mcp") and s["fields"]["description"] == "from s.txt"
+    top = vcsread.log(archive)[0]
+    assert top["sha"] == done["saved"] and top["subject"] == "Add Di Moss" and top["author"].startswith("agent:hydra-mcp")
+    assert top["body"] == "from s.txt" and top["trailers"]["Kind"] == "save"
+    assert agent.history_log(archive, 5)[0]["sha"] == done["saved"]
+    diff = agent.history_diff(archive)
+    assert diff["sid"] == done["saved"] and diff["collections"] and diff["collections"][0]["added"]
+    with pytest.raises(core.IngestError):
+        agent.history_diff(archive, "nope")
 
 
 def test_open_ends_list_candidates_and_an_answer_is_a_judgement_not_an_endDate(archive, tmp_path):

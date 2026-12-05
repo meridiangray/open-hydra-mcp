@@ -7,8 +7,7 @@
     tags(entity)                                    each tag's fit, reasons and decision (hydra.shape.archetypes)
     export / pack                                   the archive as FtM, CSV, GraphML or one .hydra file, inside a named folder
 
-Every write previews unless `confirm=true`, publishes the Hs involved before records move, takes one history step by
-`agent:hydra-mcp`, and logs to the checked-out task. A refusal comes back as `{error, why, do}`, never a traceback.
+Every write previews unless `confirm=true`, publishes the Hs involved before records move, and logs to the checked-out task. A refusal comes back as `{error, why, do}`, never a traceback.
 The MCP tools that call these are in `tools/` (core, enrich, shape and admin, by tool set).
 """
 from __future__ import annotations
@@ -17,7 +16,6 @@ from pathlib import Path
 
 from hydra.structure import graphquery
 from hydra.records import collectionops
-from hydra.archive.history import store as history
 from hydra_mcp import workflows
 from hydra_mcp.core import AGENT
 from hydra.cli import export as ex, pack as pk
@@ -75,9 +73,7 @@ def archive_settings(root: Path, set: dict | None = None, confirm: bool = False)
     if again:
         ac.rebuild(root, places_unchanged=True)
     workflows.hook_log(root, f"archive_settings: {', '.join(changes)}")
-    log = history.log(root, None, 1)
-    return {**out, "written": len(changes), "settings": {k: ac.read(root).get(k, "") for k in SETTINGS},
-            "snapshot": log[0]["id"] if log else None}
+    return {**out, "written": len(changes), "settings": {k: ac.read(root).get(k, "") for k in SETTINGS}}
 
 
 # ---- collections ---------------------------------------------------------------------------

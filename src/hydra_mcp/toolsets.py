@@ -49,7 +49,7 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
         "wiki_readiness"),
     "admin": (
         "archive_settings", "scope", "set_scope", "packages", "package_install", "pack", "upgrade", "export",
-        "history_log", "history_diff", "history_restore", "universe_build", "save_changes"),
+        "history_log", "history_diff", "universe_build", "save_changes"),
 }
 TOOL_SET: dict[str, str] = {t: s for s, ts in TOOLSETS.items() for t in ts}
 

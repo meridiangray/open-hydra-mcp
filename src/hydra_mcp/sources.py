@@ -22,10 +22,10 @@ from pathlib import Path
 
 from hydra.sources import citations as hcite, catalog as hsources
 from hydra.archive import layout, resources
-from hydra.api.sources import (MAX_BYTES, MENU, PART, UA, _FILE_INFO, _FOLD, _MENU_WORDS,  # noqa: F401
-                               _file_info, _get, _html_text, _kept, fold, _part, _slug, _wiki_clean, _wiki_raw,
+from hydra.api.sources import (MAX_BYTES, MENU, PART, UA, _FOLD, _MENU_WORDS,  # noqa: F401
+                               _get, _html_text, fold, _part, _slug, _wiki_clean, _wiki_raw,
                                _wiki_text, assess, fetch, page, page_labels_of, page_ranges_of, page_title,
-                               pages_of_quote, text_of, verbatim)
+                               index, text_of, verbatim)
 
 from hydra_mcp import core, agent, workflows
 from hydra_mcp.core import IngestError
@@ -77,7 +77,7 @@ def drop(root: Path, source: str, confirm: bool = False) -> dict:
     rep = agent._rebuild(root)
     workflows.hook_unsource(root, rec["id"])
     workflows.hook_log(root, f"drop_source {rec['id']}")
-    return {**out, "dropped": True, "build": rep, "snapshot": agent._snap(root, f"drop source {rec['id']}")}
+    return {**out, "dropped": True, "build": rep}
 
 
 def list_sources(root: Path, query: str | None = None, uncited_only: bool = False, offset: int = 0,

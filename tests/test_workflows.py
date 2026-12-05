@@ -241,6 +241,8 @@ def test_mcp_task_lifecycle_hooks_and_cli_parity_tools(arch, tmp_path):
     (arch / layout.WORKFLOWS_DIR).mkdir(parents=True, exist_ok=True)       # the full hand-driven places workflow, for the task machinery
     shutil.copy(Path(__file__).parent / "fixtures" / "workflows" / "places.yaml", arch / layout.WORKFLOWS_DIR)
     assert "places" in {w["name"] for w in server.workflows(archive=str(arch))["workflows"]}
+    from hydra.archive import vcs
+    vcs.init(arch)                                                          # the archive's history is git
 
     note_file = tmp_path / "src.txt"
     note_file.write_text("Al-Faisal Foundation operated in Jeddah.", encoding="utf-8")
@@ -311,8 +313,10 @@ def test_mcp_task_lifecycle_hooks_and_cli_parity_tools(arch, tmp_path):
             server.task_step(s["code"], status="skipped", reason="test pass", id=tid, archive=str(arch))
     closed = server.task_close(summary="All checks completed.", id=tid, archive=str(arch))
     assert closed["closed"] and closed["changes_since_start"] is not None
-    diff = server.history_diff(f"task/{tid}/start", f"task/{tid}/done", archive=str(arch))
-    assert isinstance(diff, list) and len(diff) >= 1
+    got = server.task(tid, archive=str(arch))
+    assert got["end_snapshot"] and got["end_snapshot"] != got["start_snapshot"]
+    diff = server.history_diff(got["start_snapshot"], got["end_snapshot"], archive=str(arch))
+    assert diff["sid"] == got["end_snapshot"]
 
 
 def test_mcp_holder_default_and_write_lock_busy(tmp_path, monkeypatch):

@@ -13,6 +13,7 @@ before on that port, starts a new one, and compares the entries it serves with t
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
@@ -103,7 +104,7 @@ def publish(root: Path, hs: list[str] | None = None, collections: list[str] | No
     n = review.publish(root, todo, by=core.AGENT)
     ubuild.build(root)
     workflows.hook_log(root, f"publish {n} H(s)")
-    return {**out, "published": n, "snapshot": agent._snap(root, f"publish {n} Hs")}
+    return {**out, "published": n}
 
 
 # ---- reading a page ------------------------------------------------------------------
@@ -274,7 +275,7 @@ def set_scope(root: Path, include: list[str] | None = None, exclude: list[str] |
                  + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     ubuild.build(root)
     workflows.hook_log(root, f"set_scope {scope}")
-    return {**out, "written": str(f), "snapshot": agent._snap(root, "scope")}
+    return {**out, "written": str(f)}
 
 
 # ---- stubs ---------------------------------------------------------------------------
@@ -298,13 +299,44 @@ def _get(port: int, path: str = "/", timeout: float = 2.0) -> str | None:
 
 def _alive(pid: int) -> bool:
     if os.name == "nt":
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
-        return str(pid) in out
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout
+        return any(len(r) > 1 and r[1] == str(pid) for r in csv.reader(out.splitlines()))
     try:
         os.kill(pid, 0)
         return True
     except OSError:
         return False
+
+
+def _proc_info(pid: int) -> dict | None:
+    """The process's start time and command line, or None when it is not running."""
+    try:
+        if os.name == "nt":
+            ps = (f"$p = Get-CimInstance Win32_Process -Filter 'ProcessId={pid}'; if ($p) "
+                  "{ $p.CreationDate.ToString('o'); $p.CommandLine }")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                 timeout=20).stdout.splitlines()
+            return {"start": out[0].strip(), "cmd": " ".join(out[1:]).strip()} if out else None
+        start = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return {"start": start, "cmd": cmd} if start else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _is_wiki_serve(cmd: str) -> bool:
+    return "hydra" in cmd and " wiki " in f" {cmd} " and " serve " in f" {cmd} "
+
+
+def _ours(st: dict) -> bool:
+    """True when the pid in a state file is still the process this tool started (same start time and command line)."""
+    pid = st.get("pid")
+    info = _proc_info(pid) if isinstance(pid, int) else None
+    if not info:
+        return False
+    if st.get("proc_start"):
+        return info["start"] == st["proc_start"] and info["cmd"] == st.get("proc_cmd")
+    return _is_wiki_serve(info["cmd"])               # a state file from before start times were kept
 
 
 def _kill(pid: int) -> None:
@@ -340,8 +372,11 @@ def wiki_stop(port: int = 8080) -> dict:
     f = _state(port)
     if not f.is_file():
         return {"stopped": False, "why": f"this tool started no wiki on port {port}"}
-    st = json.loads(f.read_text(encoding="utf-8"))
-    was = _alive(st["pid"])
+    try:
+        st = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        st = {}
+    was = _ours(st)                                  # a reused pid is another process: drop the state, kill nothing
     if was:
         _kill(st["pid"])
         for _ in range(50):
@@ -349,7 +384,7 @@ def wiki_stop(port: int = 8080) -> dict:
                 break
             time.sleep(0.1)
     f.unlink()
-    return {"stopped": was, "pid": st["pid"], "archive": st.get("root")}
+    return {"stopped": was, "pid": st.get("pid"), "archive": st.get("root")}
 
 
 def wiki_serve(root: Path, port: int = 8080, theme: str | None = None, replace_other: bool = False,
@@ -371,7 +406,7 @@ def wiki_serve(root: Path, port: int = 8080, theme: str | None = None, replace_o
             st = json.loads(sf.read_text(encoding="utf-8"))
         except ValueError:
             st = {}
-        if st.get("pid") and _alive(st["pid"]) and Path(st.get("root") or "").resolve() != Path(root).resolve():
+        if _ours(st) and Path(st.get("root") or "").resolve() != Path(root).resolve():
             raise IngestError(f"a wiki of another archive ({st.get('root')}) is running on port {port}: pick another "
                               "port, or, with the person's agreement, call again with replace_other=true")
     stopped = wiki_stop(port)
@@ -382,6 +417,10 @@ def wiki_serve(root: Path, port: int = 8080, theme: str | None = None, replace_o
                               + (f" (pid {pid})" if pid else "") + ": pick another port, or, with the person's "
                               "agreement, call again with replace_other=true")
         if pid:
+            info = _proc_info(pid)
+            if not info or not _is_wiki_serve(info["cmd"]):
+                raise IngestError(f"port {port} is held by pid {pid} ({(info or {}).get('cmd') or 'unknown process'}), "
+                                  "which is not a hydra wiki: pick another port")
             _kill(pid)
             for _ in range(50):
                 if _get(port) is None and not _listener(port):
@@ -397,7 +436,9 @@ def wiki_serve(root: Path, port: int = 8080, theme: str | None = None, replace_o
         kw["start_new_session"] = True
     proc = subprocess.Popen([sys.executable, "-m", "hydra", "wiki", str(root), "serve", "--port", str(port),
                              *(["--theme", theme] if theme else [])], **kw)      # no theme: hydra's default
+    info = _proc_info(proc.pid) or {}
     _state(port).write_text(json.dumps({"pid": proc.pid, "root": str(root), "port": port,
+                                        "proc_start": info.get("start"), "proc_cmd": info.get("cmd"),
                                         "started": datetime.now(timezone.utc).isoformat(timespec="seconds")}),
                             encoding="utf-8")
     home, deadline = None, time.time() + wait

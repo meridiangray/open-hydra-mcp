@@ -559,8 +559,7 @@ def task_release(id: str | None = None, force: bool = False, archive: str | None
 def task_close(status: str = "done", summary: str = "", id: str | None = None,
                force: bool = False, archive: str | None = None) -> dict:
     """Finish your task: `done` (refused while a step is open) or `blocked` (with a `summary` of what the
-    person must decide). Snapshots the archive, tags `task/<id>/done`, and returns `task_verify`'s report.
-    `history_diff` from `task/<id>/start` to `task/<id>/done` shows everything the task changed."""
+    person must decide). Commits the archive and returns `task_verify`'s report."""
     return _run(lambda: wf.task_close(core.open_archive(archive), status, summary, id, force))
 
 

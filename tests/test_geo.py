@@ -2,7 +2,6 @@
 import pytest
 
 from hydra.archive import resources
-from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import core, geo, guidelines
 
@@ -33,7 +32,7 @@ def test_site_then_ask_where(archive):
     assert pre["next"] and pre["written"] == 0 and pre["geolinks"][0]["feature"]["area_ha"] == pytest.approx(916, rel=0.01)
     done = geo.site(archive, [item, {"entity": "Plaza Hotel", "location": {"point": [-73.9743, 40.7645]},
                                      "role": "footprint"}], confirm=True)
-    assert done["written"] == 4 and history.log(archive)[0]["author"] == "agent:hydra-mcp"
+    assert done["written"] == 4
     where = geo.geo_locate(archive, "Glympton Park")
     assert where["how"] == "inferred" and where["primary"][0]["role"] == "boundary"
     assert geo.geo_locate(archive, "Bandar bin Sultan", as_of="2000")["reach"][0]["title"] == "Glympton Park"
@@ -157,7 +156,7 @@ def test_draw_feature_previews_then_writes_a_feature_and_a_geolink(archive):
     pre = geo.draw_feature(archive, point, "embassy", entity="Plaza Hotel")
     assert pre["next"] and pre["written"] == 0 and pre["feature"]["osmTag"] == ["office=diplomatic"] and pre["role"] == "seat"
     done = geo.draw_feature(archive, point, "embassy", entity="Plaza Hotel", name="Chancery", confirm=True)
-    assert done["written"] == 2 and history.log(archive)[0]["author"] == "agent:hydra-mcp"
+    assert done["written"] == 2
     where = geo.geo_locate(archive, "Plaza Hotel")
     assert any(s["role"] == "seat" for s in where["geolinks"])
 

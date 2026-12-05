@@ -1,9 +1,8 @@
-"""move_feature and delete_feature as an agent uses them: preview, confirm, one history step, {error, why, do}."""
+"""move_feature and delete_feature as an agent uses them: preview, confirm, {error, why, do}."""
 import json
 
 import pytest
 
-from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import core, geo
 
@@ -41,12 +40,10 @@ def test_move_own_shape_previews_then_moves_once(archive):
     pre = geo.move_feature(archive, entity=h(archive, "Glympton Park"), delta_m=[0, 1000])
     assert pre["written"] == 0 and pre["next"] and pre["mode"] == "redraw"
     assert centre(archive, "Glympton Park") == before                       # a preview writes nothing
-    steps = len(history.log(archive))
     done = geo.move_feature(archive, entity=h(archive, "Glympton Park"), delta_m=[0, 1000], confirm=True)
-    assert done["written"] == 1 and len(history.log(archive)) == steps + 1
+    assert done["written"] == 1
     moved = centre(archive, "Glympton Park")
     assert moved[1] - before[1] == pytest.approx(1000 / 111320, rel=0.01) and moved[0] == pytest.approx(before[0], abs=1e-6)
-    assert history.log(archive)[0]["author"] == "agent:hydra-mcp"
 
 
 def test_move_feature_by_geometry(archive):
@@ -60,9 +57,8 @@ def test_move_gives_a_point_its_own_spot(archive):
     geo.site(archive, [{"entity": "Plaza Hotel", "role": "footprint", "location": {"point": [-73.97, 40.76]}}], confirm=True)
     pre = geo.move_feature(archive, entity="Plaza Hotel", delta_m=[100, 0])
     assert pre["written"] == 0
-    steps = len(history.log(archive))
     done = geo.move_feature(archive, entity="Plaza Hotel", delta_m=[100, 0], confirm=True)
-    assert done["written"] and len(history.log(archive)) == steps + 1
+    assert done["written"]
     assert centre(archive, "Plaza Hotel")[0] > -73.97
 
 
@@ -78,9 +74,8 @@ def test_delete_feature_removes_it_and_its_geolinks(archive):
     pre = geo.delete_feature(archive, fb)
     assert pre["written"] == 0 and pre["next"] and pre["geolinks"][0]["title"] == "Glympton Park"
     assert geo.geo_locate(archive, h(archive, "Glympton Park"))["primary"]
-    steps = len(history.log(archive))
     done = geo.delete_feature(archive, fb, confirm=True)
-    assert done["written"] == 2 and len(history.log(archive)) == steps + 1
+    assert done["written"] == 2
     assert not geo.geo_locate(archive, h(archive, "Glympton Park"))["primary"]
     ids = {r["id"] for r in json.loads((archive / "collections" / "geo.json").read_text(encoding="utf-8"))}
     assert not any(i.startswith(("fea-", "geo-", "sit-")) for i in ids)

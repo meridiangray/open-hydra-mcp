@@ -6,7 +6,6 @@ from pathlib import Path
 
 from hydra_mcp.core import AGENT, IngestError
 from hydra.machine import packages as P
-from hydra.archive.history import store as history
 from hydra.wiki.look import bazaar
 
 NEXT = "confirm with the person, then call again with confirm=true"
@@ -37,5 +36,4 @@ def package_install(root: Path, name: str, confirm: bool = False, scope: str = "
         row = P.install(name, scope, root)
     except P.PackageError as e:
         raise IngestError(str(e)) from None
-    return {**out, "installed": f"{row['name']} {row['version']}",
-            "snapshot": history.auto(root, "hydra-mcp package_install", who=AGENT)}
+    return {**out, "installed": f"{row['name']} {row['version']}"}

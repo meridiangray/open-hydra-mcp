@@ -43,7 +43,7 @@ def test_settings_read_preview_then_write_one_step(archive):
     assert pre["written"] == 0 and set(pre["changes"]) == {"about", "rail_shape"} and "next" in pre
     assert data.archive_settings(archive)["settings"]["about"] == ""
     done = data.archive_settings(archive, {"about": "A small case", "rail_shape": "circle"}, confirm=True)
-    assert done["written"] == 2 and done["snapshot"]
+    assert done["written"] == 2
     assert data.archive_settings(archive)["settings"]["rail_shape"] == "circle"
     again = data.archive_settings(archive, {"about": "A small case"}, confirm=True)
     assert again["written"] == 0
@@ -109,7 +109,7 @@ def test_link_image_writes_the_credit_beside_the_image(archive, tmp_path):
     assert pre["credit"] == {"artist": "A. Photographer", "licence": "CC BY 4.0", "commons": "https://example.org/ann"}
     assert not (archive / layout.MEDIA_DIR).exists()
     done = core.link_image(archive, str(img), "portrait", {"name": "Ann Lee"}, True, credit)
-    assert done["added"] and done["snapshot"]
+    assert done["added"]
     store = media.archive_store(archive)
     (kept,) = store.list()
     assert store.credit(kept.key) == pre["credit"]
@@ -124,7 +124,7 @@ def test_link_images_takes_credits_and_one_step(archive, tmp_path):
     img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"1" * 20)
     out = agent.link_images(archive, [{"image": str(img), "kind": "logo", "name": "Acme Corp",
                                        "credit": {"author": "Acme", "licence": "own work"}}], confirm=True)
-    assert out["added"] == 1 and out["snapshot"]
+    assert out["added"] == 1
     (kept,) = media.archive_store(archive).list()
     assert media.archive_store(archive).credit(kept.key) == {"artist": "Acme", "licence": "own work"}
 

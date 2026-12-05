@@ -6,7 +6,7 @@ A map of every tool: when to reach for it and how. The agent reads the guide thr
 
 - Every tool takes an optional `archive` (the folder); pass it on every call.
 - Every write tool previews until `confirm=true`, makes one history step, adds a line to the checked-out task's log, and answers a failure as `{error, why, do}`.
-- Confirm only after the person agrees, or when the task's `authorized` names the tool. Tools that are always the person's: package and context installs, `wikidata_purge`, `enrichment_delete`, merges and splits (`answer` on merges), `set_scope`, `publish`, `collection_merge`, `history_restore`.
+- Confirm only after the person agrees, or when the task's `authorized` names the tool. Tools that are always the person's: package and context installs, `wikidata_purge`, `enrichment_delete`, merges and splits (`answer` on merges), `set_scope`, `publish`, `collection_merge`.
 
 
 ## Toolsets
@@ -19,7 +19,7 @@ A client may load only some tools. Every tool is in one set; `core` is always on
 - **`checks`**: Read-only reviewers for a second look at saved records; they never build or write. `check_values`, `check_rules`, `check_graph`, `source_page_image`.
 - **`geo`**: Places, features, GeoLinks, layers. `geo_aspects`, `geo_contexts`, `geo_enable`, `geo_locate`, `geo_measure`, `geo_query`, `geo_register_status`, `geo_report`, `geo_resolve`, `geo_summarize`, `draw_feature`, `move_feature`, `delete_feature`, `transform_geometry`, `edit_geolink`, `layer_add`, `layer_list`, `layer_remove`, `set_primary`.
 - **`shape`**: Labels, collections, views, article sections, the wiki. `label`, `tags`, `badges`, `positions`, `set_positions`, `tree`, `set_collection`, `set_collection_views`, `set_collection_group`, `collection_merge`, `collection_rename`, `collection_delete`, `move_records`, `view_check`, `view_config`, `symbology`, `set_symbology`, `article_sections`, `set_article_section`, `remove_article_section`, `move_article_section`, `site`, `wiki_serve`, `wiki_stop`, `publish`, `wiki_readiness`.
-- **`admin`**: Settings, scope, packages, export, history, build. `archive_settings`, `scope`, `set_scope`, `packages`, `package_install`, `pack`, `upgrade`, `export`, `history_log`, `history_diff`, `history_restore`, `universe_build`, `save_changes`.
+- **`admin`**: Settings, scope, packages, export, history, build. `archive_settings`, `scope`, `set_scope`, `packages`, `package_install`, `pack`, `upgrade`, `export`, `history_log`, `history_diff`, `universe_build`, `save_changes`.
 
 ## The pipeline
 
@@ -69,7 +69,7 @@ guide("start") → tasks → task_new → task_checkout
 | `task_verify` | Before closing | Open steps, uncited sources, view checks |
 | `task_release` | Stopping early | Hands the task back with its steps and log |
 | `task_close` | Finishing | Runs `task_verify` first |
-| `save_changes` | End of a task | Names the work as one change in history |
+| `save_changes` | End of a task | Commits the work as one git commit |
 
 ## 3. Sources
 
@@ -142,7 +142,7 @@ Quote only text you read through these tools.
 | `dismiss_suggestion` | A suggestion is not wanted | Not offered again |
 | `enrichments` | What Enrich added | The ledger: id, source, time, what it wrote |
 | `enrichment_hide`, `enrichment_delete` | Keep it off the page; remove it | By the id from `enrichments`; delete is the person's |
-| `suggestions_reset`, `wikidata_purge` | Start an entry over | The person's; undo with `history_restore` |
+| `suggestions_reset`, `wikidata_purge` | Start an entry over | The person's |
 | `wikidata_questions` | Link the archive to Wikidata | Entries with no key, what the archive says, Wikidata's candidates; put them to the person |
 | `wikidata_answer` | The person picked a candidate, or none | Pins the key, then imports the item's picture with its licence; `none` stops asking; preview, then `confirm` |
 | `wikidata_status` | How far linking has got | Matched, answered none, open |
@@ -206,7 +206,6 @@ Where an entity is, is a GeoLink to a Place or a drawn Feature, with a role and 
 | `packages` | What is locked, stored, available | Per archive |
 | `package_install` | The person wants a package | `owner/name`; preview shows licence and what it replaces; the person's |
 | `history_log`, `history_diff` | What changed, and who | Newest first |
-| `history_restore` | Undo | `ref`, `paths`; preview, then `confirm`; then `universe_build`. The person's |
 | `upgrade` | An older format, or records under an old schema name | Preview lists the changes; `confirm` makes them in one step and rebuilds |
 
 ## Not available as tools

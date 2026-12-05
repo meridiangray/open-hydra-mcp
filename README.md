@@ -18,7 +18,7 @@ collections/<collection>.json                 the records
 
 Every entity (person, organization, company…) cites that document in `sources`, so `hydra-ctl claims` and `hydra-ctl sources` trace each value back to the text. Relationships have no `sources` field in FtM: they trace back through their collection, which holds that one source only.
 
-The archive is rebuilt after writing, and the result reports the new review questions. A batch with errors is never written, an existing collection is never overwritten unless asked, and a build that fails puts the files back as they were. To undo a save, use `history_log` and `history_diff` to find it, then `history_restore` (previewed first); then run `universe_build`.
+The archive is rebuilt after writing, and the result reports the new review questions. A batch with errors is never written, an existing collection is never overwritten unless asked, and a build that fails puts the files back as they were. The archive's history is git: `history_log` and `history_diff` show the commits; to go back, use git itself.
 
 ## Tools
 
@@ -79,9 +79,8 @@ The archive is rebuilt after writing, and the result reports the new review ques
 | `get_records` | core | `collection`, `name`, `offset`, `limit`, `archive`, `query`, `ids` | Read back what the archive holds. |
 | `graduate_stub` | enrich | `name`, `as_schema`, `confirm`, `archive` | Make a stub (see `stubs`) a bare entity every link naming it points at, as `as_schema` (default: what its links fit). |
 | `guide` | core | `topic`, `section`, `archive` | Read the hydra guide: with no `topic`, the list of topics; `guide("start")` first in every session. |
-| `history_diff` | admin | `a`, `b`, `archive` | What changed between two snapshots (`b` left out: the files as they are now): each file, and inside a collection the records added, removed and changed. |
-| `history_log` | admin | `limit`, `archive` | The archive's snapshots, newest first: who changed what (every save, answer and amend made here is one, by agent:hydra-mcp). |
-| `history_restore` | admin | `ref`, `paths`, `confirm`, `archive` | Put the archive's files (or just `paths`) back as they were at snapshot `ref` (an id, or HEAD~1 for one change back). |
+| `history_diff` | admin | `a`, `b`, `archive` | What commit `b` (default HEAD) did against commit `a` (default b's parent): a headline, and per collection the records added, corrected and removed. |
+| `history_log` | admin | `limit`, `archive` | The archive's git commits, newest first: who changed what (every save made here is one, by agent:hydra-mcp). |
 | `keys` | core | `archive` | The key namespaces of this archive (.hydra/rules/keys.yaml): for each, its label, link, the FtM property holding the same key, whether an entity may hold only one (`unique`); `primary`, the namespaces an entity is keyed by first (its H comes from that key); and how many entities hold a key of each namespace, undeclared ones listed. |
 | `label` | shape | `entities`, `tokens`, `confirm`, `source`, `archive` | Attach labels to entries (by H, key, record id or title), the way the wiki's Labelling page does. |
 | `labelling_guidelines` | core | `archive` | How to model records so hydra reads them correctly: the record format, one record per entity, which field each end of a relationship goes in, roles in the source's words, Family's direction, organizations inside organizations, offices, dates, and this archive's relationship fields and position ladder. |
@@ -114,7 +113,7 @@ The archive is rebuilt after writing, and the result reports the new review ques
 | `remove_article_section` | shape | `entity`, `heading`, `confirm`, `archive` | Take the section with this `heading` out of an entity's article (its own text or an imported one). |
 | `run_check` | enrich | `collections`, `kind`, `confirm`, `archive` | The Timeline (`kind` dates) or Finance (`kind` amounts) check over a run's collections, code only: each date or amount its own quote does not state, dates out of order or against a birth or death, a currency that is no ISO code or not the quote's, each with its records; findings a question for the person already names are not counted. |
 | `save` | core | `records`, `source`, `collection`, `archive`, `replace`, `mode` | Check and save records as a new collection, with their evidence, then rebuild. |
-| `save_changes` | admin | `message`, `description`, `confirm`, `archive` | Save the work as one named change in history: the steps since the last save fold under it, so a task reads as one change. |
+| `save_changes` | admin | `message`, `description`, `confirm`, `archive` | Save the work as one git commit: the files changed since the last commit, so a task reads as one change. |
 | `save_source_note` | core | `source`, `text`, `confirm`, `archive` | Write the note on a kept source (see `source_note`): the whole note, Markdown, with the earlier note's lines kept (every who-is-who line `- **Name** ...` it had must still be there) and yours added or corrected. |
 | `scope` | admin | `entity`, `archive` | What the archive is about (.hydra/rules/scope.yaml): how many entries are in scope, the context ones (kept in the data, named as text on the pages that mention them, listed nowhere), and for `entity` (an H, key, record id or title) whether it is in scope and why ("Ownership from <a seed entity>"). |
 | `set_article_section` | shape | `entity`, `heading`, `text`, `from_`, `confirm`, `archive` | Add a section to an entity's article, or replace the text of the section with this `heading`. |

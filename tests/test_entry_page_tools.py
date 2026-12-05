@@ -7,7 +7,6 @@ import pytest
 
 from hydra.records import articles
 from hydra.archive import layout
-from hydra.archive.history import store as history
 from hydra.cli import main as cli
 from hydra_mcp import agent, article, core, upkeep
 
@@ -41,9 +40,7 @@ def test_sections_are_removed_and_moved_after_a_preview(archive):
     out = article.move_article_section(archive, tc, "Three", 1)
     assert not out["written"] and out["order"] == ["Three", "One", "Two"]
     assert [s["heading"] for s in articles.load(archive, b)] == ["One", "Two", "Three"]
-    n = len(history.log(archive))
     assert article.move_article_section(archive, tc, "three", 1, confirm=True)["order"] == ["Three", "One", "Two"]
-    assert len(history.log(archive)) == n + 1                                 # one step, however far it moves
     with pytest.raises(core.IngestError):
         article.move_article_section(archive, tc, "One", 9)
     out = article.remove_article_section(archive, tc, "Two")

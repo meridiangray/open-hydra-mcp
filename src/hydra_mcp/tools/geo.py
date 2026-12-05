@@ -159,7 +159,7 @@ def move_feature(entity: str | None = None, feature: str | None = None, geometry
 def delete_feature(feature: str, confirm: bool = False, archive: str | None = None) -> dict:
     """Remove a drawn Feature (by H, key or record id) and the GeoLinks that use it. Only shapes drawn or given as
     GeoJSON here are deleted, never ones read from OSM or the register. The entries that used it lose that place;
-    nothing else is touched, and history keeps it all (`history_restore`). The preview lists each entry that loses
+    nothing else is touched, and git history keeps it all. The preview lists each entry that loses
     a place; call again with confirm=true once the person agrees."""
     return _run(lambda: geo.delete_feature(core.open_archive(archive), feature, confirm))
 

@@ -56,4 +56,4 @@ def label(root: Path, entities: list[str], tokens: str | list[str], confirm: boo
     workflows.hook_log(root, f"label {tokens} on {len(entities)} entry(ies)")
     if source:
         workflows.hook_source(root, source)
-    return {**out, "written": len(done["written"]), "did": done["written"], **({"snapshot": done["snapshot"]} if done.get("snapshot") else {})}
+    return {**out, "written": len(done["written"]), "did": done["written"]}

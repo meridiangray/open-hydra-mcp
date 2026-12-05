@@ -36,32 +36,22 @@ def package_install(name: str, confirm: bool = False, scope: str = "machine", ar
 
 @tool()
 def history_log(limit: int = 20, archive: str | None = None) -> list[dict]:
-    """The archive's snapshots, newest first: who changed what (every save, answer and
-    amend made here is one, by agent:hydra-mcp)."""
+    """The archive's git commits, newest first: who changed what (every save made here is one, by agent:hydra-mcp)."""
     return _run(lambda: agent.history_log(core.open_archive(archive), max(1, min(limit, 200))))
 
 
 @tool()
-def history_diff(a: str = "HEAD", b: str | None = None, archive: str | None = None) -> list[dict]:
-    """What changed between two snapshots (`b` left out: the files as they are now):
-    each file, and inside a collection the records added, removed and changed."""
+def history_diff(a: str | None = None, b: str | None = None, archive: str | None = None) -> dict:
+    """What commit `b` (default HEAD) did against commit `a` (default b's parent): a headline, and per collection the
+    records added, corrected and removed."""
     return _run(lambda: agent.history_diff(core.open_archive(archive), a, b))
 
 
 @tool()
 def save_changes(message: str, description: str = "", confirm: bool = False, archive: str | None = None) -> dict:
-    """Save the work as one named change in history: the steps since the last save fold under it, so a
-    task reads as one change. Call it at the end of a task. Previews what it covers unless confirm=true."""
+    """Save the work as one git commit: the files changed since the last commit, so a task reads as one change.
+    Call it at the end of a task. Previews the changed files unless confirm=true."""
     return _run(lambda: agent.save_changes(core.open_archive(archive), message, description, confirm))
-
-
-@tool()
-def history_restore(ref: str, paths: list[str] | None = None, confirm: bool = False,
-                    archive: str | None = None) -> dict:
-    """Put the archive's files (or just `paths`) back as they were at snapshot `ref`
-    (an id, or HEAD~1 for one change back). Nothing is lost: the restore is a new
-    snapshot. Previews unless confirm=true."""
-    return _run(lambda: agent.history_restore(core.open_archive(archive), ref, paths, confirm))
 
 
 @tool()

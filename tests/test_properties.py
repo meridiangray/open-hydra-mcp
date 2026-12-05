@@ -92,7 +92,7 @@ def test_field_assign_previews_then_confirms(archive, catalogue):
     prev = call("field_assign", field="born", schema="Person", to="Person.birthDate", archive=str(archive))
     assert prev["preview"]["records"] == 1 and "confirm" in prev and f.read_bytes() == before
     done = call("field_assign", field="born", schema="Person", to="Person.birthDate", confirm=True, archive=str(archive))
-    assert done["saved"] and done.get("undo", "").startswith("history restore")
+    assert done["saved"]
     bob = next(r for r in json.loads(f.read_text(encoding="utf-8")) if r["properties"]["name"] == ["Bob Roe"])
     assert bob["properties"]["birthDate"] == ["1950-02-03"] and "born" not in bob["_meta"]["extra"]
     refused = call("field_assign", field="shoeSize", schema="Person", to="Person.birthDate", archive=str(archive))

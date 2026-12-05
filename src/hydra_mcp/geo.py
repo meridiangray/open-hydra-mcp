@@ -2,7 +2,7 @@
 
 Reading and asking (no network, no writes): geo_report, geo_locate, geo_aspects, geo_query, geo_measure, geo_resolve
 (the machine's register: which country, region, district and town hold a point; which a name may be).
-Writing (preview unless `confirm`; snapshot by `agent:hydra-mcp`): geo_enable, site, set_primary,
+Writing (preview unless `confirm`; commit author `agent:hydra-mcp`): geo_enable, site, set_primary,
 edit_geolink, transform_geometry, draw_feature. Lookup and enrichment from outside providers come later
 (hydra-docs/docs/plans/geo-integration.md, section 3.3).
 """
@@ -16,7 +16,6 @@ import shutil
 from hydra.build import run as build
 from hydra.schema import loader as schema
 from hydra.archive import layout, resources, collections_io
-from hydra.archive.history import store as history
 from hydra.geo import query, aspects, bind, draw, ops, register
 from hydra.universe import build as ubuild
 from hydra_mcp import workflows
@@ -92,7 +91,7 @@ def geo_enable(root: Path, confirm: bool = False) -> dict:
     build.build_archive(root)
     ubuild.build(root)
     workflows.hook_log(root, f"geo_enable: installed {len(missing)} type(s)")
-    return {**out, "written": len(missing), "snapshot": history.auto(root, "hydra-mcp geo_enable", who=AGENT),
+    return {**out, "written": len(missing),
             "note": f"places and roles: {layout.GEO}"}
 
 

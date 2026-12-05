@@ -115,7 +115,7 @@ def enrichment_delete(root: Path, entity: str, id: str, confirm: bool = False) -
     plan = _s(lambda m: enrichlog.plan(root, body, id))
     if not confirm:
         return {"would_delete": id, "label": plan["label"], "plan": plan, "lines": enrichlog.lines(plan),
-                "next": NEXT + "; one history step, undo with `history_restore`"}
+                "next": NEXT}
     out = _s(lambda m: enrichlog.delete(root, body, id))
     workflows.hook_log(root, f"delete enrichment {id} on {entity}")
     return out
@@ -138,7 +138,7 @@ def wikidata_purge(root: Path, entity: str, forget_match: bool = True, confirm: 
         return {"entity": entity, "nothing": "Wikidata added nothing to this entry"}
     if not confirm:
         return {"would_purge": plan, "lines": enrichlog.purge_lines(plan),
-                "next": NEXT + "; one history step, undo with `history_restore`"}
+                "next": NEXT}
     out = _s(lambda m: enrichlog.purge(root, body, forget_match))
     workflows.hook_log(root, f"purge Wikidata from {entity}")
     return {"purged": out, "lines": enrichlog.purge_lines(out)}

@@ -9,7 +9,7 @@ Checking and saving moved to hydra (plans/imports.md I2b): `check_records`, `ing
 `IngestError` and their helpers are `hydra.api.records` (and the kept sources' helpers `hydra.api.sources`); this
 module re-exports every name, so the tools and their callers are unchanged. What stays here is the MCP side: which
 archive a call works in (`open_archive`), the read tools (`get_records`, `properties`...), images, `read_file`.
-What a save writes, and how to undo it: the docstring of hydra.api.records.
+What a save writes: the docstring of hydra.api.records.
 """
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from pathlib import Path
 from hydra.build import run as build  # noqa: F401  (build: tests patch core.build.build_archive)
 from hydra.schema import loader as schema
 from hydra.archive import layout, resources  # noqa: F401
-from hydra.archive.history import store as history  # noqa: F401  # noqa: F401
 from hydra.records import entities
 from hydra.schema import props as hprops
 from hydra.api import sources as _sources
@@ -295,8 +294,6 @@ def field_assign(root: Path, field: str, schema_name: str, to: str, wd: str | No
         raise IngestError(str(e)) from None
     if out.get("saved"):
         workflows.hook_log(root, f"field_assign {schema_name}.{field} -> {to}")
-        if out.get("snapshot"):
-            out["undo"] = f"history restore {out['snapshot'][:12]}~1"
     return out
 
 
